@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import { handle } from '../src/index.js';
+
+const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+function memoryKV() {
+  const m = new Map();
+  return {
+    m,
+    async get(k, type) { const v = m.get(k); return v == null ? null : type === 'json' ? JSON.parse(v) : v; },
+    async put(k, v) { m.set(k, v); },
+    async list({ prefix }) { return { keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }; },
+  };
+}
+
+const { publicKey, privateKey } = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+  true, ['sign', 'verify']);
+const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'k1' };
+
+async function token(email, aud = 'AUD') {
+  const h = enc({ alg: 'RS256', kid: 'k1' });
+  const p = enc({ email, aud: [aud], exp: Date.now() / 1000 + 600 });
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(`${h}.${p}`));
+  return `${h}.${p}.${Buffer.from(sig).toString('base64url')}`;
+}
+
+function setup() {
+  const env = {
+    TT: memoryKV(), ACCESS_AUD: 'AUD', UPLOAD_TOKEN: 'dummy-upload-token-for-tests',
+    PIN_KEY: Buffer.alloc(32, 7).toString('base64'),
+  };
+  env.TT.m.set('user:ralf@example.org', JSON.stringify({ role: 'admin' }));
+  env.TT.m.set('user:mf1@example.org', JSON.stringify({ role: 'captain', teams: ['Herren I'] }));
+  return env;
+}
+const deps = { keys: [jwk] };
+const req = (path, opts = {}) => new Request(`https://app.test${path}`, opts);
+
+async function upload(env) {
+  return handle(req('/api/admin/pins', {
+    method: 'PUT', headers: { authorization: 'Bearer dummy-upload-token-for-tests' },
+    body: JSON.stringify({ 'Herren I': [{ code: 'A1', pin: '1111' }], 'Herren II': [{ code: 'B2', pin: '2222' }] }),
+  }), env, deps);
+}
+
+test('Upload speichert verschlüsselt', async () => {
+  const env = setup();
+  assert.equal((await upload(env)).status, 200);
+  assert.ok(!env.TT.m.get('pins:Herren I').includes('1111'));
+});
+
+test('Upload ohne gültiges Token wird abgelehnt', async () => {
+  const env = setup();
+  const r = await handle(req('/api/admin/pins', { method: 'PUT', headers: { authorization: 'Bearer falsch' }, body: '{}' }), env, deps);
+  assert.equal(r.status, 401);
+});
+
+test('Mannschaftsführer sieht nur eigene Mannschaft, Abruf wird protokolliert', async () => {
+  const env = setup(); await upload(env);
+  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('MF1@example.org') } }), env, deps);
+  assert.deepEqual(Object.keys(await r.json()), ['Herren I']);
+  assert.ok([...env.TT.m.keys()].some((k) => k.startsWith('log:') && k.endsWith('mf1@example.org')));
+});
+
+test('Admin sieht alle Mannschaften', async () => {
+  const env = setup(); await upload(env);
+  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('ralf@example.org') } }), env, deps);
+  assert.deepEqual(Object.keys(await r.json()).sort(), ['Herren I', 'Herren II']);
+});
+
+test('Ohne Token, mit falscher AUD oder nicht freigegeben: kein Zugriff', async () => {
+  const env = setup(); await upload(env);
+  assert.equal((await handle(req('/api/pins'), env, deps)).status, 401);
+  assert.equal((await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('ralf@example.org', 'ANDERS') } }), env, deps)).status, 401);
+  assert.equal((await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('fremd@example.org') } }), env, deps)).status, 403);
+});
+
+test('Gefälschte Signatur wird abgelehnt', async () => {
+  const env = setup(); await upload(env);
+  const t = (await token('mf1@example.org')).split('.');
+  const forged = `${t[0]}.${enc({ email: 'ralf@example.org', aud: ['AUD'], exp: Date.now() / 1000 + 600 })}.${t[2]}`;
+  assert.equal((await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': forged } }), env, deps)).status, 401);
+});
