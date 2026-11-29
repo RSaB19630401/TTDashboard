@@ -83,3 +83,39 @@ test('Gefälschte Signatur wird abgelehnt', async () => {
   const forged = `${t[0]}.${enc({ email: 'ralf@example.org', aud: ['AUD'], exp: Date.now() / 1000 + 600 })}.${t[2]}`;
   assert.equal((await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': forged } }), env, deps)).status, 401);
 });
+
+const stammPut = async (env, body, email = 'ralf@example.org', origin = 'https://app.test') => handle(req('/api/stammdaten', {
+  method: 'PUT', body: JSON.stringify(body),
+  headers: { 'cf-access-jwt-assertion': await token(email), 'content-type': 'application/json', origin },
+}), env, deps);
+
+test('Stammdaten: Admin pflegt, Mannschaftsführer bekommt Zugang zur eigenen Mannschaft', async () => {
+  const env = setup(); await upload(env);
+  const neu = { mannschaften: [{ team: 'Herren II', fuehrer: [{ name: 'Neu', email: ' MF2@Example.org ' }] }] };
+  assert.equal((await stammPut(env, neu)).status, 200);
+  assert.ok([...env.TT.m.keys()].some((k) => k.startsWith('audit:')));
+  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('mf2@example.org') } }), env, deps);
+  assert.deepEqual(Object.keys(await r.json()), ['Herren II']);
+  // Nach Entfernen kein Zugang mehr
+  assert.equal((await stammPut(env, { mannschaften: [] })).status, 200);
+  const r2 = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('mf2@example.org') } }), env, deps);
+  assert.equal(r2.status, 403);
+});
+
+test('Stammdaten: nur Admin, gleiche Herkunft und gültige E-Mail', async () => {
+  const env = setup();
+  const gut = { mannschaften: [{ team: 'Herren I', fuehrer: [{ name: 'X', email: 'x@example.org' }] }] };
+  assert.equal((await stammPut(env, gut, 'mf1@example.org')).status, 403);
+  assert.equal((await stammPut(env, gut, 'ralf@example.org', 'https://boese.test')).status, 403);
+  assert.equal((await stammPut(env, { mannschaften: [{ team: 'Herren I', fuehrer: [{ email: 'kaputt' }] }] })).status, 400);
+  const g = await handle(req('/api/stammdaten', { headers: { 'cf-access-jwt-assertion': await token('mf1@example.org') } }), env, deps);
+  assert.equal(g.status, 403);
+});
+
+test('Stammdaten: Personen mit Zugriff auf alle sehen alles, dürfen aber nicht bearbeiten', async () => {
+  const env = setup(); await upload(env);
+  assert.equal((await stammPut(env, { alle: [{ name: 'V', email: 'vorstand@example.org' }], mannschaften: [] })).status, 200);
+  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('vorstand@example.org') } }), env, deps);
+  assert.deepEqual(Object.keys(await r.json()).sort(), ['Herren I', 'Herren II']);
+  assert.equal((await stammPut(env, { alle: [], mannschaften: [] }, 'vorstand@example.org')).status, 403);
+});
