@@ -111,3 +111,11 @@ test('Stammdaten: nur Admin, gleiche Herkunft und gültige E-Mail', async () => 
   const g = await handle(req('/api/stammdaten', { headers: { 'cf-access-jwt-assertion': await token('mf1@example.org') } }), env, deps);
   assert.equal(g.status, 403);
 });
+
+test('Stammdaten: Personen mit Zugriff auf alle sehen alles, dürfen aber nicht bearbeiten', async () => {
+  const env = setup(); await upload(env);
+  assert.equal((await stammPut(env, { alle: [{ name: 'V', email: 'vorstand@example.org' }], mannschaften: [] })).status, 200);
+  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('vorstand@example.org') } }), env, deps);
+  assert.deepEqual(Object.keys(await r.json()).sort(), ['Herren I', 'Herren II']);
+  assert.equal((await stammPut(env, { alle: [], mannschaften: [] }, 'vorstand@example.org')).status, 403);
+});

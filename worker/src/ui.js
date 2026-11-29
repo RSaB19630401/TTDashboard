@@ -72,6 +72,14 @@ function zeigeStamm() {
   const info = document.createElement('p'); info.className = 'meta';
   info.textContent = 'Eingetragene Mannschaftsführer sehen nach der Anmeldung die Spielcodes und PINs ihrer Mannschaft. Änderungen wirken sofort und werden protokolliert.';
   wurzel.append(info);
+  const ka = document.createElement('section'); ka.className = 'stamm'; ka.dataset.alle = '1';
+  const ha = document.createElement('h3'); ha.textContent = 'Zugriff auf alle Mannschaften';
+  const ia = document.createElement('div'); ia.className = 'meta'; ia.textContent = 'Diese Personen sehen Spielcodes und PINs aller Mannschaften. Die Stammdaten ändern kannst nur du.';
+  const boxA = document.createElement('div');
+  for (const p of stamm.alle || []) personZeile(boxA, p);
+  const plusA = document.createElement('button'); plusA.className = 'klein'; plusA.textContent = '+ Person';
+  plusA.onclick = () => personZeile(boxA, {});
+  ka.append(ha, ia, boxA, plusA); wurzel.append(ka);
   const namen = [...new Set([...stamm.bekannteTeams, ...stamm.mannschaften.map(m => m.team)])].sort();
   for (const team of namen) {
     const m = stamm.mannschaften.find(x => x.team === team) || { team, fuehrer: [] };
@@ -86,13 +94,12 @@ function zeigeStamm() {
   const speichern = document.createElement('button'); speichern.className = 'haupt'; speichern.textContent = 'Speichern';
   const hinweis = document.createElement('div'); hinweis.id = 'hinweis';
   speichern.onclick = async () => {
-    const mannschaften = [...wurzel.querySelectorAll('section.stamm')].map(k => ({
-      team: k.dataset.team,
-      fuehrer: [...k.querySelectorAll('.person')].map(z => { const [n, e] = z.querySelectorAll('input'); return { name: n.value, email: e.value }; })
-        .filter(f => f.name.trim() || f.email.trim()),
-    }));
+    const personen = (k) => [...k.querySelectorAll('.person')].map(z => { const [n, e] = z.querySelectorAll('input'); return { name: n.value, email: e.value }; })
+      .filter(f => f.name.trim() || f.email.trim());
+    const mannschaften = [...wurzel.querySelectorAll('section.stamm[data-team]')].map(k => ({ team: k.dataset.team, fuehrer: personen(k) }));
+    const alle = personen(wurzel.querySelector('section.stamm[data-alle]'));
     hinweis.className = ''; hinweis.textContent = 'Speichere …';
-    const r = await fetch('/api/stammdaten', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mannschaften }) });
+    const r = await fetch('/api/stammdaten', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ alle, mannschaften }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { hinweis.className = 'fehler'; hinweis.textContent = 'Nicht gespeichert: ' + (j.error || r.status); return; }
     stamm = { ...j, bekannteTeams: stamm.bekannteTeams }; hinweis.textContent = 'Gespeichert.';
@@ -113,7 +120,7 @@ async function oeffneStamm() {
 (async () => {
   const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
-  document.getElementById('wer').textContent = me.email + (me.role === 'admin' ? ' · alle Mannschaften' : '');
+  document.getElementById('wer').textContent = me.email + (me.role !== 'captain' ? ' · alle Mannschaften' : '');
   if (me.role === 'admin') {
     document.getElementById('tabs').hidden = false;
     document.getElementById('tabPins').onclick = () => tab(false);
