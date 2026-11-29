@@ -11,6 +11,7 @@
     "mytt-sitzung": "node mytt-sitzung.mjs",
     "sync": "node sync.mjs",
     "erkunden": "node erkunden.mjs",
+    "pruefe-pdfs": "node pruefe-pdfs.mjs",
     "pindienst-einrichten": "node pindienst-einrichten.mjs",
     "test": "node --test lib/*.test.mjs"
   },
