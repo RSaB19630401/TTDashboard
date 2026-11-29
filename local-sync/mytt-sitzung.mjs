@@ -10,7 +10,7 @@ export const PROFIL = 'profil/mytischtennis';
 const START = 'https://www.mytischtennis.de/';
 
 export async function istAngemeldet(page) {
-  return (await page.getByText(/abmelden|logout|log out|mein profil/i).count()) > 0;
+  return (await page.getByText(/abmelden|logout|log out|mein profil|willkommen zurück/i).count()) > 0;
 }
 
 if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || process.argv[1].endsWith('mytt-sitzung.mjs')) {
