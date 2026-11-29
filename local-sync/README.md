@@ -20,6 +20,10 @@ Diese Datei (nicht das PDF!) an Claude weitergeben; daraus wird der automatische
 `npm run einlesen -- Spielcodes.pdf PINs.pdf`: liest die nuLiga-PDFs „Spiel-Erfassungs-Codes“ und
 „Spiel-PINs“ und lädt sie verschlüsselt hoch. Mit `--nur-pruefen` wird nur gelesen. Die PDFs nie ins Repo legen.
 
+## myTischtennis-Sitzung (bei Bedarf)
+`npm run mytt-sitzung`: Browser öffnet sich, E-Mail und Passwort werden eingetragen, **das Captcha klickst du selbst**.
+Die Sitzung bleibt im Ordner `profil/` (nie ins Repo) und wird wiederverwendet, bis myTischtennis sie beendet.
+
 ## Danach (folgt)
 `npm run sync`: Login mit gespeicherten Zugangsdaten, PDF laden, einlesen,
 verschlüsselt an den PIN-Dienst hochladen. Per Windows-Aufgabenplanung täglich.
