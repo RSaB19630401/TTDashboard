@@ -40,25 +40,45 @@ try {
 }
 // Mehrstufig: click-TT leitet ggf. zur "click-TT ID" (ttde-id.liga.nu, OAuth2) weiter,
 // dort ist der Benutzername vorbefüllt und das Passwort wird abgefragt.
-for (let stufe = 1; stufe <= 3; stufe++) {
+// Wartet, bis die nächste Anmeldeseite bereit ist (leeres sichtbares Feld) oder die Anmeldung durch ist.
+let pwAbgeschickt = false;
+const pwHosts = new Set(); // nie zweimal auf derselben Seite versuchen (Kontosperre vermeiden)
+async function naechsteStufe(timeoutMs) {
+  const bis = Date.now() + timeoutMs;
+  while (Date.now() < bis) {
+    await page.waitForLoadState('domcontentloaded').catch(() => {});
+    const pwFeld = page.locator('input[type=password]:visible').first();
+    if ((await pwFeld.count()) && !(await pwFeld.inputValue().catch(() => 'x'))) return 'formular';
+    const host = new URL(page.url()).host;
+    if (pwAbgeschickt && !(await pwFeld.count()) && !host.includes('ttde-id')) return 'fertig';
+    await page.waitForTimeout(500);
+  }
+  return 'zeitueberschreitung';
+}
+
+for (let stufe = 1; stufe <= 4; stufe++) {
+  const zustand = stufe === 1 ? 'formular' : await naechsteStufe(20000);
+  if (zustand !== 'formular') { console.log(`Nach Stufe ${stufe - 1}: ${zustand}`); break; }
+  if (pwHosts.has(new URL(page.url()).host) && (await page.locator('input[type=password]:visible').count())) {
+    console.log(`Passwort wurde auf ${new URL(page.url()).host} abgelehnt – kein weiterer Versuch.`);
+    break;
+  }
   const pwFeld = page.locator('input[type=password]:visible').first();
-  const nutzerFeld = page.locator('input[type=email]:visible, input[type=text]:visible, input:not([type]):visible').first();
+  const nutzerFeld = page.locator('form input[type=email]:visible, form input[type=text]:visible, form input:not([type]):visible').first();
   const hatPw = await pwFeld.count();
-  if (!hatPw && !(await nutzerFeld.count())) break;
   const nutzeId = idZugang && new URL(page.url()).host.includes('ttde-id');
   const z = nutzeId ? idZugang : { benutzer, passwort };
   if ((await nutzerFeld.count()) && !(await nutzerFeld.inputValue())) await nutzerFeld.fill(z.benutzer);
   if (hatPw) await pwFeld.fill(z.passwort);
-  console.log(`Stufe ${stufe}: ${new URL(page.url()).host} – ${hatPw ? 'Benutzer + Passwort' : 'nur Benutzer'} übermittelt (Eintrag ${nutzeId ? 'clicktt-id' : dienst})`);
-  const absenden = page.getByRole('button', { name: /log ?in|anmelden|weiter|next/i }).first();
-  await Promise.all([
-    page.waitForLoadState('networkidle').catch(() => {}),
-    (await absenden.count()) ? absenden.click() : (hatPw ? pwFeld : nutzerFeld).press('Enter'),
-  ]);
-  await page.waitForTimeout(3000);
+  const pwGesetzt = hatPw ? [...(await pwFeld.inputValue())].length : 0;
+  console.log(`Stufe ${stufe}: ${new URL(page.url()).host} – ${hatPw ? `Passwort eingetragen (${pwGesetzt} Zeichen)` : 'nur Benutzer'} (Eintrag ${nutzeId ? 'clicktt-id' : dienst})`);
+  const absenden = page.locator('form').filter({ has: hatPw ? pwFeld : nutzerFeld })
+    .locator('button[type=submit], input[type=submit], button').first();
+  if (await absenden.count()) await absenden.click(); else await (hatPw ? pwFeld : nutzerFeld).press('Enter');
+  if (hatPw) { pwAbgeschickt = true; pwHosts.add(new URL(page.url()).host); }
+  await page.waitForTimeout(1500);
   const meldung = await page.locator('.alert, .error, .kc-feedback-text, [role=alert]').first().innerText().catch(() => '');
   if (meldung.trim()) console.log(`  Meldung der Seite: ${meldung.trim().slice(0, 120)}`);
-  if (hatPw && !(await page.locator('input[type=password]:visible').count())) break;
 }
 const nochFormular = await page.locator('input[type=password]:visible').count();
 const fehler = await page.getByText(/ungültig|falsch|invalid|fehlgeschlagen/i).count();
