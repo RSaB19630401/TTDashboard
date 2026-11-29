@@ -1,5 +1,6 @@
 import { encryptJson, decryptJson } from './crypto.js';
 import { getCerts, verifyAccessJwt } from './access.js';
+import { HTML } from './ui.js';
 
 // KV-Schema (Namespace TT):
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
@@ -33,6 +34,14 @@ export async function handle(request, env, deps = {}) {
     return reply(200, { ok: true, teams: Object.keys(byTeam).length });
   }
 
+  if (url.pathname === '/' && request.method === 'GET') {
+    // Seite selbst enthält keine Daten; Zugriff regelt Cloudflare Access, Daten prüft /api.
+    return new Response(HTML, { headers: {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'",
+      'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+    } });
+  }
   if (!url.pathname.startsWith('/api/')) return reply(404, { error: 'nicht gefunden' });
 
   let email;
