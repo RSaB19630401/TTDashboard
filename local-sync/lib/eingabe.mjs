@@ -19,6 +19,8 @@ export function frageVersteckt(text) {
     stdin.setEncoding('utf8');
     const ende = () => { stdin.setRawMode(false); stdin.pause(); stdin.removeListener('data', onData); process.stdout.write('\n'); };
     function onData(chunk) {
+      // Terminals markieren eingefügten Text mit "Bracketed Paste"-Sequenzen – entfernen.
+      chunk = chunk.replace(/\u001b\[20[01]~/g, '').replace(/\u001b\[[0-9;]*[A-Za-z~]/g, '');
       for (const ch of chunk) {
         if (ch === '\r' || ch === '\n') { ende(); return resolve(wert); }
         if (ch === '\u0003') { ende(); return reject(new Error('Abgebrochen')); }
@@ -38,4 +40,12 @@ export function beschreibe(pw) {
     leerzeichenAmRand: pw !== pw.trim(),
     nichtAscii: /[^\x20-\x7e]/.test(pw),
   };
+}
+
+// Liest die Windows-Zwischenablage (ohne Konsole, daher kein Verfälschen durch das Terminal).
+export async function zwischenablage() {
+  const { execFileSync } = await import('node:child_process');
+  const raw = execFileSync('powershell.exe', ['-NoProfile', '-Command',
+    '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw'], { encoding: 'utf8' });
+  return raw.replace(/\r?\n$/, '').replace(/\r?\n$/, '');
 }

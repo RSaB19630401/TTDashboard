@@ -56,6 +56,8 @@ for (let stufe = 1; stufe <= 3; stufe++) {
     (await absenden.count()) ? absenden.click() : (hatPw ? pwFeld : nutzerFeld).press('Enter'),
   ]);
   await page.waitForTimeout(3000);
+  const meldung = await page.locator('.alert, .error, .kc-feedback-text, [role=alert]').first().innerText().catch(() => '');
+  if (meldung.trim()) console.log(`  Meldung der Seite: ${meldung.trim().slice(0, 120)}`);
   if (hatPw && !(await page.locator('input[type=password]:visible').count())) break;
 }
 const nochFormular = await page.locator('input[type=password]:visible').count();
