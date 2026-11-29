@@ -10,6 +10,7 @@ function memoryKV() {
     m,
     async get(k, type) { const v = m.get(k); return v == null ? null : type === 'json' ? JSON.parse(v) : v; },
     async put(k, v) { m.set(k, v); },
+    async delete(k) { m.delete(k); },
     async list({ prefix }) { return { keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }; },
   };
 }
@@ -118,4 +119,30 @@ test('Stammdaten: Personen mit Zugriff auf alle sehen alles, dürfen aber nicht 
   const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('vorstand@example.org') } }), env, deps);
   assert.deepEqual(Object.keys(await r.json()).sort(), ['Herren I', 'Herren II']);
   assert.equal((await stammPut(env, { alle: [], mannschaften: [] }, 'vorstand@example.org')).status, 403);
+});
+
+test('Q-TTR und Meldung: Upload mit Token, Lesen für Angemeldete, Entwurf nur Admin', async () => {
+  const env = setup(); await upload(env);
+  const daten = { saison: '2026/27', qttr: { stichtage: ['2026-08-11'], spieler: [{ name: 'X, Y', werte: {} }] },
+    meldungen: { vorrunde: [{ klasse: 'Erwachsene', mannschaften: [{ name: 'Erwachsene', spieler: [{ name: 'X, Y', qttr: 1500 }] }] }] } };
+  const put = (body, tok = 'dummy-upload-token-for-tests') => handle(req('/api/admin/spieler', { method: 'PUT', headers: { authorization: `Bearer ${tok}` }, body: JSON.stringify(body) }), env, deps);
+  assert.equal((await put(daten, 'falsch')).status, 401);
+  assert.equal((await put(daten)).status, 200);
+  assert.ok(!env.TT.m.get('spieler').includes('X, Y'));
+  // Späterer Upload ohne Vorrunde behält die Vorrunde
+  assert.equal((await put({ saison: '2026/27', meldungen: {} })).status, 200);
+  const hdr = async (e) => ({ 'cf-access-jwt-assertion': await token(e) });
+  const q = await (await handle(req('/api/qttr', { headers: await hdr('mf1@example.org') }), env, deps)).json();
+  assert.equal(q.spieler.length, 1);
+  assert.equal((await handle(req('/api/meldung', { headers: await hdr('mf1@example.org') }), env, deps)).status, 403);
+  const m = await (await handle(req('/api/meldung?runde=vorrunde', { headers: await hdr('ralf@example.org') }), env, deps)).json();
+  assert.equal(m.clicktt[0].mannschaften[0].spieler[0].qttr, 1500);
+  const plan = { gruppen: m.clicktt };
+  const p = await handle(req('/api/meldung?runde=vorrunde', { method: 'PUT', body: JSON.stringify(plan),
+    headers: { ...(await hdr('ralf@example.org')), 'content-type': 'application/json', origin: 'https://app.test' } }), env, deps);
+  assert.equal(p.status, 200);
+  assert.ok(env.TT.m.has('plan:vorrunde'));
+  const p2 = await handle(req('/api/meldung?runde=vorrunde', { method: 'PUT', body: JSON.stringify(plan),
+    headers: { ...(await hdr('ralf@example.org')), 'content-type': 'application/json', origin: 'https://boese.test' } }), env, deps);
+  assert.equal(p2.status, 403);
 });

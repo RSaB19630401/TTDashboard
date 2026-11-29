@@ -10,7 +10,7 @@ export function lesePosition(text) {
   return { mannschaft: Number(m[1]), platz: Number(m[2]) };
 }
 
-const kopie = (meldung) => ({ ...meldung, mannschaften: meldung.mannschaften.map((m) => ({ ...m, spieler: [...m.spieler] })) });
+export const kopie = (meldung) => ({ ...meldung, mannschaften: meldung.mannschaften.map((m) => ({ ...m, spieler: [...m.spieler] })) });
 
 // Verschiebt einen Spieler; in der alten Mannschaft schließt sich die Lücke, in der neuen rücken die anderen nach.
 export function verschiebe(meldung, von, nach) {

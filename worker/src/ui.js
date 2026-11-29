@@ -1,4 +1,13 @@
 // Mobile Oberfläche für Spielcodes und PINs. Daten kommen per /api/pins (nur eigene Mannschaften).
+import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
+
+// Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
+const LOGIK = `const TOLERANZ = ${JSON.stringify(TOLERANZ)};
+${lesePosition.toString()}
+const kopie = ${kopie.toString()};
+${verschiebe.toString()}
+${pruefe.toString()}`;
+
 export const HTML = `<!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -24,12 +33,23 @@ nav button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:v
 .klein{font:inherit;font-size:14px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--accent)}
 .haupt{font:inherit;padding:8px 16px;border:0;border-radius:8px;background:var(--accent);color:#fff;margin-top:8px}
 #hinweis{margin-top:8px}.fehler{color:#c62828}
+nav{flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);position:sticky;top:0;background:var(--bg)}td.zahl,th.zahl{text-align:right;font-variant-numeric:tabular-nums}
+.werkzeug{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.werkzeug input,.werkzeug select{font:inherit;font-size:15px;padding:5px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.werkzeug input.pos{width:4.5em}.team{background:var(--card);border-radius:10px;padding:8px 10px;margin:10px 0}.team h3{margin:0 0 4px;font-size:16px}
+.zeile{display:grid;grid-template-columns:3em 3.6em 1fr auto;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)}.zeile:last-child{border-bottom:0}
+.zeile .p{color:var(--muted)}.zeile.neu{background:color-mix(in srgb,var(--accent) 12%,transparent)}.verm{font-size:12px;color:var(--muted)}
+.warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
+@media print{header nav,header select,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
 <header><h1>TV Brühl · Spielcodes &amp; PINs</h1><div class="meta" id="wer">Lade …</div>
-<nav id="tabs" hidden><button id="tabPins" aria-pressed="true">Spielcodes</button><button id="tabStamm" aria-pressed="false">Stammdaten</button></nav>
+<nav id="tabs"><button data-tab="liste" aria-pressed="true">Spielcodes</button><button data-tab="qttr" aria-pressed="false">Q-TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
 <select id="team" aria-label="Mannschaft"></select></header>
 <main id="liste"></main>
 <main id="stammdaten" hidden></main>
+<main id="qttr" hidden></main>
+<main id="meldung" hidden></main>
 <script>
 const heute = new Date(); heute.setHours(0,0,0,0);
 const datum = (s) => { const [d,m,y] = s.split('.'); return new Date(+y, m-1, +d); };
@@ -106,25 +126,177 @@ function zeigeStamm() {
   };
   wurzel.append(speichern, hinweis);
 }
-function tab(stammAktiv) {
-  document.getElementById('tabPins').setAttribute('aria-pressed', !stammAktiv);
-  document.getElementById('tabStamm').setAttribute('aria-pressed', stammAktiv);
-  document.getElementById('liste').hidden = stammAktiv; document.getElementById('team').hidden = stammAktiv;
-  document.getElementById('stammdaten').hidden = !stammAktiv;
+const BEREICHE = ['liste', 'stammdaten', 'qttr', 'meldung'];
+const geladen = {};
+async function tab(name) {
+  for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed', b.dataset.tab === name);
+  for (const id of BEREICHE) document.getElementById(id).hidden = id !== name;
+  document.getElementById('team').hidden = name !== 'liste';
+  if (name === 'stammdaten') { if (!stamm) stamm = await fetch('/api/stammdaten').then(r => r.json()); zeigeStamm(); }
+  if (name === 'qttr' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeQttr(); }
+  if (name === 'meldung' && !geladen.meldung) { await ladeMeldung('vorrunde'); }
 }
-async function oeffneStamm() {
-  tab(true);
-  if (!stamm) { stamm = await fetch('/api/stammdaten').then(r => r.json()); }
-  zeigeStamm();
+const el = (tag, attrs = {}, ...kinder) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v); } e.append(...kinder); return e; };
+const datumDE = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(2, 4) : '';
+const wertText = (w) => w ? w.qttr + (w.wenigEinsaetze ? '*' : '') : '–';
+
+function zeigeQttr() {
+  const d = geladen.qttr, wurzel = document.getElementById('qttr'); wurzel.replaceChildren();
+  if (!d.spieler.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Q-TTR-Liste vorhanden. Sie kommt mit dem nächsten Abruf aus click-TT.' })); return; }
+  const filter = el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen' });
+  const nurAktive = el('input', { type: 'checkbox', id: 'nurAktive', checked: '' });
+  wurzel.append(el('p', { class: 'meta', text: 'Stand ' + (d.stand ? new Date(d.stand).toLocaleDateString('de-DE') : '') + ' aus click-TT. * = weniger als 10 Einsätze. Für die Meldung zählt der Q-TTR vom 11.05. (Vorrunde) bzw. 11.12. (Rückrunde).' }),
+    el('div', { class: 'werkzeug' }, filter, el('label', {}, nurAktive, ' nur mit Spielberechtigung')));
+  const tab = el('table'); const kopf = el('tr', {}, el('th', { text: 'Name' }), el('th', { class: 'zahl', text: 'Jg.' }), ...d.stichtage.map(s => el('th', { class: 'zahl', text: datumDE(s) })), el('th', { text: 'Berechtigung' }));
+  const koerper = el('tbody');
+  tab.append(el('thead', {}, kopf), koerper); wurzel.append(tab);
+  const zeichne = () => {
+    const f = filter.value.trim().toLowerCase(); koerper.replaceChildren();
+    for (const s of d.spieler) {
+      if (f && !s.name.toLowerCase().includes(f)) continue;
+      if (nurAktive.checked && !s.berechtigung.length) continue;
+      koerper.append(el('tr', {}, el('td', { text: s.name }), el('td', { class: 'zahl', text: String(s.jahrgang) }), ...d.stichtage.map(t => el('td', { class: 'zahl', text: wertText(s.werte[t]) })), el('td', { class: 'verm', text: s.berechtigung.join(', ') })));
+    }
+  };
+  filter.oninput = zeichne; nurAktive.onchange = zeichne; zeichne();
 }
+
+// ---- Mannschaftsmeldung ----
+${LOGIK}
+const M = { runde: 'vorrunde', daten: null, entwurf: null, klasse: null, hinweis: '' };
+const schluessel = (s) => s.name + '|' + (s.jahrgang || '');
+function qttrZumStichtag(name, runde) {
+  const q = M.daten.qttr; if (!q) return { qttr: null };
+  const sp = q.spieler.find(s => s.name === name); if (!sp) return { qttr: null };
+  const jahr = (M.daten.saison || '').slice(0, 4);
+  const tag = runde === 'rueckrunde' ? jahr + '-12-11' : jahr + '-05-11';
+  if (sp.werte[tag]) return { ...sp.werte[tag], stichtag: tag };
+  const neuester = q.stichtage.find(t => sp.werte[t]);
+  return neuester ? { ...sp.werte[neuester], stichtag: neuester, vorlaeufig: true } : { qttr: null };
+}
+function ausgangsstand() {
+  const d = M.daten;
+  if (d.clicktt) return { gruppen: kopieTief(d.clicktt), quelle: 'click-TT-Meldung ' + (M.runde === 'rueckrunde' ? 'Rückrunde' : 'Vorrunde') };
+  if (M.runde === 'rueckrunde' && d.vorrunde) {
+    let vorlaeufig = false;
+    const gruppen = kopieTief(d.vorrunde);
+    for (const g of gruppen) for (const t of g.mannschaften) for (const s of t.spieler) {
+      const w = qttrZumStichtag(s.name, 'rueckrunde'); if (w.vorlaeufig) vorlaeufig = true;
+      s.qttr = w.qttr; s.wenigEinsaetze = !!w.wenigEinsaetze;
+    }
+    return { gruppen, quelle: 'Vorrunden-Meldung mit Q-TTR ' + (vorlaeufig ? 'vom neuesten Stichtag (11.12. noch nicht verfügbar, vorläufig)' : 'vom 11.12.') };
+  }
+  return null;
+}
+const kopieTief = (x) => JSON.parse(JSON.stringify(x));
+async function ladeMeldung(runde) {
+  M.runde = runde;
+  M.daten = await fetch('/api/meldung?runde=' + runde).then(r => r.json());
+  geladen.meldung = true;
+  const basis = ausgangsstand();
+  M.basis = basis ? basis.gruppen : null;
+  M.quelle = basis ? basis.quelle : '';
+  M.entwurf = M.daten.plan ? kopieTief(M.daten.plan.gruppen) : (basis ? kopieTief(basis.gruppen) : null);
+  M.klasse = M.entwurf && M.entwurf[0] ? M.entwurf[0].klasse : null;
+  M.hinweis = ''; zeigeMeldung();
+}
+function zeigeMeldung() {
+  const wurzel = document.getElementById('meldung'); wurzel.replaceChildren();
+  const rundeSel = el('select', { 'aria-label': 'Runde' }, new Option('Vorrunde', 'vorrunde'), new Option('Rückrunde', 'rueckrunde'));
+  rundeSel.value = M.runde; rundeSel.onchange = () => ladeMeldung(rundeSel.value);
+  wurzel.append(el('div', { class: 'werkzeug' }, rundeSel));
+  if (!M.entwurf) { wurzel.append(el('p', { class: 'meta', text: 'Für diese Runde liegt noch keine Meldung aus click-TT vor.' })); return; }
+  const klasseSel = el('select', { 'aria-label': 'Altersklasse' }, ...M.entwurf.map(g => new Option(g.klasse, g.klasse)));
+  klasseSel.value = M.klasse; klasseSel.onchange = () => { M.klasse = klasseSel.value; M.hinweis = ''; zeigeMeldung(); };
+  wurzel.firstChild.append(klasseSel);
+  const plan = M.daten.plan;
+  wurzel.append(el('p', { class: 'meta', text: (plan ? 'Gespeicherter Entwurf vom ' + new Date(plan.geaendert).toLocaleString('de-DE') + '. ' : '') + 'Ausgangsbasis: ' + M.quelle + '.' }));
+  const gruppe = M.entwurf.find(g => g.klasse === M.klasse);
+  const basisGruppe = (M.basis || []).find(g => g.klasse === M.klasse);
+  const basisPos = new Map();
+  if (basisGruppe) basisGruppe.mannschaften.forEach((t, i) => t.spieler.forEach((s, p) => basisPos.set(schluessel(s), (i + 1) + '.' + (p + 1))));
+
+  if (M.daten.darfBearbeiten) {
+    const von = el('input', { class: 'pos', placeholder: '1.6', 'aria-label': 'von Position', inputmode: 'decimal' });
+    const nach = el('input', { class: 'pos', placeholder: '2.2', 'aria-label': 'nach Position', inputmode: 'decimal' });
+    const los = el('button', { class: 'klein', text: 'verschieben' });
+    los.onclick = () => { try { const neu = verschiebe(gruppe, von.value, nach.value); gruppe.mannschaften = neu.mannschaften; M.hinweis = von.value + ' → ' + nach.value + ' verschoben.'; } catch (e) { M.hinweis = '⚠ ' + e.message; } zeigeMeldung(); };
+    nach.onkeydown = (e) => { if (e.key === 'Enter') los.click(); };
+    const entfPos = el('input', { class: 'pos', placeholder: '4.13', 'aria-label': 'Position entfernen', inputmode: 'decimal' });
+    const entf = el('button', { class: 'klein', text: 'entfernen' });
+    entf.onclick = () => { try { const p = lesePosition(entfPos.value); const t = gruppe.mannschaften[p.mannschaft - 1]; if (!t || !t.spieler[p.platz - 1]) throw new Error('Position ' + entfPos.value + ' ist nicht besetzt'); const [s] = t.spieler.splice(p.platz - 1, 1); M.hinweis = s.name + ' entfernt.'; } catch (e) { M.hinweis = '⚠ ' + e.message; } zeigeMeldung(); };
+    const vorhanden = new Set(gruppe.mannschaften.flatMap(t => t.spieler.map(s => s.name)));
+    const kandidaten = ((M.daten.qttr || {}).spieler || []).filter(s => !vorhanden.has(s.name) && s.berechtigung.length);
+    const wer = el('select', { 'aria-label': 'Spieler hinzufügen' }, new Option('Spieler hinzufügen …', ''), ...kandidaten.map(s => new Option(s.name + ' (' + s.jahrgang + ', ' + (qttrZumStichtag(s.name, M.runde).qttr ?? '–') + ')', s.name)));
+    const wohin = el('input', { class: 'pos', placeholder: '3.6', 'aria-label': 'an Position', inputmode: 'decimal' });
+    const dazu = el('button', { class: 'klein', text: 'einfügen' });
+    dazu.onclick = () => {
+      try {
+        const sp = kandidaten.find(s => s.name === wer.value); if (!sp) throw new Error('Bitte einen Spieler wählen');
+        const p = lesePosition(wohin.value); const t = gruppe.mannschaften[p.mannschaft - 1];
+        if (!t) { if (p.mannschaft !== gruppe.mannschaften.length + 1) throw new Error('Mannschaft ' + p.mannschaft + ' gibt es nicht'); }
+        const ziel = t || { name: M.klasse + ' ' + p.mannschaft, spieler: [] }; if (!t) gruppe.mannschaften.push(ziel);
+        if (p.platz < 1 || p.platz > ziel.spieler.length + 1) throw new Error('Position höchstens ' + p.mannschaft + '.' + (ziel.spieler.length + 1));
+        const w = qttrZumStichtag(sp.name, M.runde);
+        ziel.spieler.splice(p.platz - 1, 0, { name: sp.name, jahrgang: sp.jahrgang, qttr: w.qttr, wenigEinsaetze: !!w.wenigEinsaetze, vermerke: [], neu: true });
+        M.hinweis = sp.name + ' auf ' + wohin.value + ' eingefügt.';
+      } catch (e) { M.hinweis = '⚠ ' + e.message; }
+      zeigeMeldung();
+    };
+    wurzel.append(el('div', { class: 'werkzeug' }, von, el('span', { text: '→' }), nach, los),
+      el('div', { class: 'werkzeug' }, entfPos, entf),
+      el('div', { class: 'werkzeug' }, wer, el('span', { text: 'auf' }), wohin, dazu));
+  }
+  if (M.hinweis) wurzel.append(el('p', { class: M.hinweis.startsWith('⚠') ? 'fehler' : 'meta', text: M.hinweis }));
+
+  const verstoesse = pruefe(gruppe);
+  wurzel.append(verstoesse.length
+    ? el('div', {}, el('p', { class: 'warn', text: verstoesse.length + ' Hinweis(e) zur Reihenfolge (Toleranz ' + TOLERANZ.innerhalb + ' innerhalb, ' + TOLERANZ.uebergreifend + ' mannschaftsübergreifend):' }), el('ul', { class: 'warnliste' }, ...verstoesse.map(v => el('li', { class: 'warn', text: v.text }))))
+    : el('p', { class: 'ok', text: 'Reihenfolge nach Q-TTR in Ordnung.' }));
+
+  gruppe.mannschaften.forEach((t, i) => {
+    const box = el('section', { class: 'team' }, el('h3', { text: t.name + ' (' + t.spieler.length + ')' }));
+    t.spieler.forEach((s, p) => {
+      const pos = (i + 1) + '.' + (p + 1);
+      const alt = basisPos.get(schluessel(s));
+      const anders = alt !== pos;
+      box.append(el('div', { class: 'zeile' + (anders ? ' neu' : '') },
+        el('span', { class: 'p', text: pos }),
+        el('span', { class: 'zahl', text: s.qttr == null ? '–' : s.qttr + (s.wenigEinsaetze ? '*' : '') }),
+        el('span', { text: s.name }),
+        el('span', { class: 'verm', text: [...(s.vermerke || []), anders ? (alt ? 'vorher ' + alt : 'neu') : ''].filter(Boolean).join(', ') })));
+    });
+    wurzel.append(box);
+  });
+
+  if (M.daten.darfBearbeiten) {
+    const speichern = el('button', { class: 'haupt', text: 'Entwurf speichern' });
+    const zurueck = el('button', { class: 'klein', text: 'auf click-TT-Stand zurücksetzen' });
+    const drucken = el('button', { class: 'klein', text: 'drucken / PDF' });
+    const status = el('div', { class: 'meta' });
+    speichern.onclick = async () => {
+      status.textContent = 'Speichere …';
+      const r = await fetch('/api/meldung?runde=' + M.runde, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gruppen: M.entwurf }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { M.daten.plan = j; status.textContent = 'Gespeichert.'; } else status.textContent = 'Nicht gespeichert: ' + (j.error || r.status);
+    };
+    zurueck.onclick = async () => {
+      await fetch('/api/meldung?runde=' + M.runde, { method: 'DELETE' });
+      M.daten.plan = null; M.entwurf = M.basis ? kopieTief(M.basis) : null; M.hinweis = 'Auf click-TT-Stand zurückgesetzt.'; zeigeMeldung();
+    };
+    drucken.onclick = () => window.print();
+    wurzel.append(el('div', { class: 'werkzeug' }, speichern, zurueck, drucken), status);
+  }
+}
+
 (async () => {
   const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
   document.getElementById('wer').textContent = me.email + (me.role !== 'captain' ? ' · alle Mannschaften' : '');
-  if (me.role === 'admin') {
-    document.getElementById('tabs').hidden = false;
-    document.getElementById('tabPins').onclick = () => tab(false);
-    document.getElementById('tabStamm').onclick = oeffneStamm;
+  for (const b of document.querySelectorAll('#tabs button')) {
+    if (b.dataset.tab === 'meldung' && me.role !== 'captain') b.hidden = false;
+    if (b.dataset.tab === 'stammdaten' && me.role === 'admin') b.hidden = false;
+    b.onclick = () => tab(b.dataset.tab);
   }
   daten = await fetch('/api/pins').then(r => r.json());
   const sel = document.getElementById('team');

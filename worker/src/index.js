@@ -10,6 +10,8 @@ import { HTML } from './ui.js';
 //                    Mannschaftsführer erhalten Zugang zu den Mannschaften, bei denen sie eingetragen sind.
 //                    "alle":[{"name","email"}] sehen alle Mannschaften (ohne Stammdaten-Bearbeitung).
 //   audit:<iso>:<email> -> Änderungsprotokoll der Stammdaten (365 Tage)
+//   spieler       -> verschlüsselt: {saison, qttr:{stichtage, spieler}, meldungen:{vorrunde, rueckrunde}} (vom lokalen Sync)
+//   plan:<runde>  -> Meldungsentwurf des Admins: {gruppen:[{klasse, mannschaften:[{name, spieler}]}], geaendert, von}
 const LOG_TTL = 90 * 24 * 3600;
 const AUDIT_TTL = 365 * 24 * 3600;
 const EMAIL = /^[^\s@<>"']{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
@@ -71,6 +73,19 @@ export async function handle(request, env, deps = {}) {
     return reply(200, { ok: true, teams: Object.keys(byTeam).length });
   }
 
+  if (url.pathname === '/api/admin/spieler' && request.method === 'PUT') {
+    const auth = request.headers.get('authorization') || '';
+    if (!timingSafeEqual(auth, `Bearer ${env.UPLOAD_TOKEN}`)) return reply(401, { error: 'nicht berechtigt' });
+    const daten = await request.json();
+    if (typeof daten !== 'object' || !daten || typeof daten.meldungen !== 'object') return reply(400, { error: 'ungültige Daten' });
+    // Fehlende Teile (z. B. noch keine Rückrunden-Meldung) nicht mit leeren Werten überschreiben.
+    const alt = await env.TT.get('spieler');
+    const vorher = alt ? await decryptJson(env.PIN_KEY, alt) : { meldungen: {} };
+    const neu = { ...vorher, ...daten, meldungen: { ...vorher.meldungen, ...daten.meldungen }, stand: new Date().toISOString() };
+    await env.TT.put('spieler', await encryptJson(env.PIN_KEY, neu));
+    return reply(200, { ok: true });
+  }
+
   if (url.pathname === '/' && request.method === 'GET') {
     // Seite selbst enthält keine Daten; Zugriff regelt Cloudflare Access, Daten prüft /api.
     return new Response(HTML, { headers: {
@@ -100,6 +115,50 @@ export async function handle(request, env, deps = {}) {
   const role = isAdmin ? 'admin' : siehtAlle ? 'alle' : 'captain';
 
   if (url.pathname === '/api/me') return reply(200, { email, role, teams });
+
+  const ladeSpieler = async () => {
+    const blob = await env.TT.get('spieler');
+    return blob ? decryptJson(env.PIN_KEY, blob) : null;
+  };
+
+  if (url.pathname === '/api/qttr' && request.method === 'GET') {
+    const d = await ladeSpieler();
+    return reply(200, d?.qttr ? { ...d.qttr, saison: d.saison, stand: d.stand } : { stichtage: [], spieler: [] });
+  }
+
+  if (url.pathname === '/api/meldung') {
+    if (!siehtAlle) return reply(403, { error: 'nicht freigegeben' });
+    const runde = url.searchParams.get('runde') === 'rueckrunde' ? 'rueckrunde' : 'vorrunde';
+    if (request.method === 'GET') {
+      const d = await ladeSpieler();
+      const plan = await env.TT.get(`plan:${runde}`, 'json');
+      return reply(200, {
+        runde, saison: d?.saison, stand: d?.stand,
+        clicktt: d?.meldungen?.[runde] || null,
+        vorrunde: runde === 'rueckrunde' ? d?.meldungen?.vorrunde || null : undefined,
+        qttr: d?.qttr || null, plan, darfBearbeiten: isAdmin,
+      });
+    }
+    if (request.method === 'PUT') {
+      if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+      if (request.headers.get('origin') !== url.origin
+        || !(request.headers.get('content-type') || '').startsWith('application/json')) {
+        return reply(403, { error: 'ungültige Herkunft' });
+      }
+      const body = await request.json();
+      if (!Array.isArray(body?.gruppen) || JSON.stringify(body).length > 200_000) return reply(400, { error: 'ungültiger Entwurf' });
+      const plan = { gruppen: body.gruppen, geaendert: new Date().toISOString(), von: email };
+      await env.TT.put(`plan:${runde}`, JSON.stringify(plan));
+      return reply(200, plan);
+    }
+    if (request.method === 'DELETE') {
+      if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+      if (request.headers.get('origin') !== url.origin) return reply(403, { error: 'ungültige Herkunft' });
+      await env.TT.delete(`plan:${runde}`);
+      return reply(200, { ok: true });
+    }
+    return reply(405, { error: 'nicht erlaubt' });
+  }
 
   if (url.pathname === '/api/stammdaten') {
     if (!isAdmin) return reply(403, { error: 'nur für Admin' });
