@@ -9,6 +9,10 @@ const START = {
   clicktt: 'https://battv.click-tt.de/',
   mytischtennis: 'https://www.mytischtennis.de/',
 };
+process.on('uncaughtException', (e) => {
+  if (/has been closed/.test(e.message)) { console.log('Browser wurde geschlossen, Test abgebrochen.'); process.exit(1); }
+  throw e;
+});
 const dienst = process.argv[2] || 'clicktt';
 if (!START[dienst]) { console.error('Dienst: clicktt oder mytischtennis'); process.exit(1); }
 
@@ -74,8 +78,9 @@ for (let stufe = 1; stufe <= 4; stufe++) {
   console.log(`Stufe ${stufe}: ${new URL(page.url()).host} – ${hatPw ? `Passwort eingetragen (${pwGesetzt} Zeichen)` : 'nur Benutzer'} (Eintrag ${nutzeId ? 'clicktt-id' : dienst})`);
   const absenden = page.locator('form').filter({ has: hatPw ? pwFeld : nutzerFeld })
     .locator('button[type=submit], input[type=submit], button').first();
+  const hostVorher = new URL(page.url()).host; // vor dem Absenden merken, danach wird ggf. weitergeleitet
   if (await absenden.count()) await absenden.click(); else await (hatPw ? pwFeld : nutzerFeld).press('Enter');
-  if (hatPw) { pwAbgeschickt = true; pwHosts.add(new URL(page.url()).host); }
+  if (hatPw) { pwAbgeschickt = true; pwHosts.add(hostVorher); }
   await page.waitForTimeout(1500);
   const meldung = await page.locator('.alert, .error, .kc-feedback-text, [role=alert]').first().innerText().catch(() => '');
   if (meldung.trim()) console.log(`  Meldung der Seite: ${meldung.trim().slice(0, 120)}`);
