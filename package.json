@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "scrape": "node scraper/scrape.mjs",
-    "test": "node --test scraper/*.test.mjs"
+    "test": "node --test scraper/*.test.mjs worker/test/*.test.mjs"
   },
   "dependencies": {
     "cheerio": "1.2.0"
