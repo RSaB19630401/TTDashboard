@@ -3,7 +3,7 @@
 // und meldet nur "erfolgreich" oder "fehlgeschlagen". Passwörter werden nie ausgegeben.
 // Aufruf: npm run login-test -- clicktt   bzw.   npm run login-test -- mytischtennis
 import { chromium } from 'playwright';
-import { laden } from './lib/zugang.mjs';
+import { laden, ladenOptional } from './lib/zugang.mjs';
 
 const START = {
   clicktt: 'https://battv.click-tt.de/',
@@ -13,6 +13,9 @@ const dienst = process.argv[2] || 'clicktt';
 if (!START[dienst]) { console.error('Dienst: clicktt oder mytischtennis'); process.exit(1); }
 
 const { benutzer, passwort } = laden(dienst);
+// click-TT: eigene Zugangsdaten für die zweite Anmeldung (click-TT ID), falls hinterlegt.
+const idZugang = dienst === 'clicktt' ? ladenOptional('clicktt-id') : null;
+if (idZugang) console.log('clicktt-id: eigene Zugangsdaten für die click-TT ID gefunden.');
 console.log(`${dienst}: Zugangsdaten gefunden für ${benutzer.replace(/(.{2}).*(@.*)?/, '$1…$2')}`);
 
 const browser = await chromium.launch({ headless: false });
@@ -42,8 +45,9 @@ for (let stufe = 1; stufe <= 3; stufe++) {
   const nutzerFeld = page.locator('input[type=email]:visible, input[type=text]:visible, input:not([type]):visible').first();
   const hatPw = await pwFeld.count();
   if (!hatPw && !(await nutzerFeld.count())) break;
-  if ((await nutzerFeld.count()) && !(await nutzerFeld.inputValue())) await nutzerFeld.fill(benutzer);
-  if (hatPw) await pwFeld.fill(passwort);
+  const z = idZugang && new URL(page.url()).host.includes('ttde-id') ? idZugang : { benutzer, passwort };
+  if ((await nutzerFeld.count()) && !(await nutzerFeld.inputValue())) await nutzerFeld.fill(z.benutzer);
+  if (hatPw) await pwFeld.fill(z.passwort);
   console.log(`Stufe ${stufe}: ${new URL(page.url()).host} – ${hatPw ? 'Benutzer + Passwort' : 'nur Benutzer'} übermittelt`);
   const absenden = page.getByRole('button', { name: /log ?in|anmelden|weiter|next/i }).first();
   await Promise.all([

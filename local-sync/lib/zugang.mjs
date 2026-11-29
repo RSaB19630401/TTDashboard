@@ -14,3 +14,8 @@ export function laden(dienst) {
   if (!benutzer || !passwort) throw new Error(`Keine Zugangsdaten für ${dienst}. Bitte zuerst "npm run zugang" ausführen.`);
   return { benutzer, passwort };
 }
+
+// Wie laden(), liefert aber null statt Fehler, wenn nichts hinterlegt ist.
+export function ladenOptional(dienst) {
+  try { return laden(dienst); } catch { return null; }
+}

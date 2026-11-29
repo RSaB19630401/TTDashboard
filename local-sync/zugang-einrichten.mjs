@@ -11,7 +11,11 @@ function frage(text, versteckt = false) {
   });
 }
 
-for (const dienst of ["clicktt", "mytischtennis", "pindienst"]) {
+// Ohne Argument alle Dienste; mit Argument nur diesen, z. B. "npm run zugang -- clicktt-id".
+const DIENSTE = ["clicktt", "clicktt-id", "mytischtennis", "pindienst"];
+const auswahl = process.argv[2] ? [process.argv[2]] : DIENSTE;
+if (!auswahl.every((d) => DIENSTE.includes(d))) { console.error(`Unbekannter Dienst. Erlaubt: ${DIENSTE.join(", ")}`); process.exit(1); }
+for (const dienst of auswahl) {
   const benutzer = await frage(`${dienst} – Benutzername/E-Mail (leer = überspringen): `);
   if (!benutzer) continue;
   const passwort = await frage(`${dienst} – Passwort: `, true);
