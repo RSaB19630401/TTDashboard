@@ -6,7 +6,37 @@ import { HTML } from './ui.js';
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
 //   pins:<team>   -> verschlüsselt: [{date, home, guest, code, pin}]
 //   log:<iso>:<email> -> Abrufprotokoll (90 Tage)
+//   stammdaten    -> {"mannschaften":[{"team":"Erwachsene","fuehrer":[{"name":"…","email":"…"}]}]}
+//                    Mannschaftsführer erhalten Zugang zu den Mannschaften, bei denen sie eingetragen sind.
+//   audit:<iso>:<email> -> Änderungsprotokoll der Stammdaten (365 Tage)
 const LOG_TTL = 90 * 24 * 3600;
+const AUDIT_TTL = 365 * 24 * 3600;
+const EMAIL = /^[^\s@<>"']{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+async function ladeStammdaten(env) {
+  return (await env.TT.get('stammdaten', 'json')) || { mannschaften: [] };
+}
+
+// Prüft und normalisiert die Stammdaten. Wirft bei ungültigen Eingaben einen lesbaren Fehler.
+export function pruefeStammdaten(eingabe) {
+  const liste = eingabe && eingabe.mannschaften;
+  if (!Array.isArray(liste) || liste.length > 50) throw new Error('Liste der Mannschaften fehlt oder ist zu lang');
+  const gesehen = new Set();
+  const mannschaften = liste.map((m, i) => {
+    const team = String(m?.team ?? '').trim();
+    if (!team || team.length > 60) throw new Error(`Zeile ${i + 1}: Mannschaft fehlt`);
+    if (gesehen.has(team)) throw new Error(`Mannschaft „${team}“ ist doppelt`);
+    gesehen.add(team);
+    const fuehrer = (Array.isArray(m.fuehrer) ? m.fuehrer : []).slice(0, 5).map((f) => {
+      const name = String(f?.name ?? '').trim().slice(0, 80);
+      const email = String(f?.email ?? '').trim().toLowerCase();
+      if (!EMAIL.test(email)) throw new Error(`${team}: E-Mail „${email}“ ist ungültig`);
+      return { name, email };
+    });
+    return { team, fuehrer };
+  });
+  return { mannschaften };
+}
 
 const reply = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -51,14 +81,35 @@ export async function handle(request, env, deps = {}) {
   } catch {
     return reply(401, { error: 'nicht angemeldet' });
   }
-  const user = await env.TT.get(`user:${email}`, 'json');
-  if (!user) return reply(403, { error: 'nicht freigegeben' });
+  const stamm = await ladeStammdaten(env);
+  const eintrag = await env.TT.get(`user:${email}`, 'json');
+  const isAdmin = eintrag?.role === 'admin';
+  const ausStamm = stamm.mannschaften.filter((m) => m.fuehrer.some((f) => f.email === email)).map((m) => m.team);
+  const alleTeams = async () => (await env.TT.list({ prefix: 'pins:' })).keys.map((k) => k.name.slice(5));
+  const teams = isAdmin ? await alleTeams()
+    : [...new Set([...(eintrag?.teams || []), ...ausStamm])];
+  if (!isAdmin && !teams.length) return reply(403, { error: 'nicht freigegeben' });
+  const role = isAdmin ? 'admin' : 'captain';
 
-  const teams = user.role === 'admin'
-    ? (await env.TT.list({ prefix: 'pins:' })).keys.map((k) => k.name.slice(5))
-    : (user.teams || []);
+  if (url.pathname === '/api/me') return reply(200, { email, role, teams });
 
-  if (url.pathname === '/api/me') return reply(200, { email, role: user.role, teams });
+  if (url.pathname === '/api/stammdaten') {
+    if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+    if (request.method === 'GET') return reply(200, { ...stamm, bekannteTeams: await alleTeams() });
+    if (request.method === 'PUT') {
+      // Schutz gegen Fremdseiten: nur gleiche Herkunft und JSON (erzwingt CORS-Preflight).
+      if (request.headers.get('origin') !== url.origin
+        || !(request.headers.get('content-type') || '').startsWith('application/json')) {
+        return reply(403, { error: 'ungültige Herkunft' });
+      }
+      let neu;
+      try { neu = pruefeStammdaten(await request.json()); } catch (e) { return reply(400, { error: e.message }); }
+      await env.TT.put('stammdaten', JSON.stringify(neu));
+      await env.TT.put(`audit:${new Date().toISOString()}:${email}`, JSON.stringify({ vorher: stamm, nachher: neu }), { expirationTtl: AUDIT_TTL });
+      return reply(200, neu);
+    }
+    return reply(405, { error: 'nicht erlaubt' });
+  }
 
   if (url.pathname === '/api/pins' && request.method === 'GET') {
     const out = {};
