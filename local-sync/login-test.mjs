@@ -13,7 +13,8 @@ process.on('uncaughtException', (e) => {
   if (/has been closed/.test(e.message)) { console.log('Browser wurde geschlossen, Test abgebrochen.'); process.exit(1); }
   throw e;
 });
-const dienst = process.argv[2] || 'clicktt';
+const dienst = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'clicktt';
+const startArg = process.argv.find((a) => a.startsWith('--start='));
 if (!START[dienst]) { console.error('Dienst: clicktt oder mytischtennis'); process.exit(1); }
 
 const { benutzer, passwort } = laden(dienst);
@@ -24,7 +25,7 @@ console.log(`${dienst}: Zugangsdaten gefunden für ${benutzer.replace(/(.{2}).*(
 
 const browser = await chromium.launch({ headless: false });
 const page = await browser.newPage();
-await page.goto(START[dienst]);
+await page.goto(startArg ? startArg.slice(8) : START[dienst]);
 
 // Cookie-Banner nur notwendige Cookies, falls vorhanden.
 await page.getByRole('button', { name: /nur notwendige|ablehnen|reject/i }).first().click({ timeout: 3000 }).catch(() => {});
@@ -39,7 +40,12 @@ const formularFeld = page.locator('input[type=password]:visible, input[type=emai
 try {
   await formularFeld.waitFor({ timeout: 20000 });
 } catch {
-  console.log('Anmeldeformular nicht gefunden. Bitte im Browser selbst zur Anmeldung gehen (60 s).');
+  if (await page.getByText(/abmelden|logout|log out/i).count()) {
+    console.log(`${dienst}: bereits angemeldet (Abmelden-Link sichtbar).`);
+    await browser.close();
+    process.exit(0);
+  }
+  console.log(`Anmeldeformular nicht gefunden auf ${page.url().split('?')[0]}. Bitte im Browser selbst zur Anmeldeseite gehen (60 s).`);
   await formularFeld.waitFor({ timeout: 60000 });
 }
 // Mehrstufig: click-TT leitet ggf. zur "click-TT ID" (ttde-id.liga.nu, OAuth2) weiter,
