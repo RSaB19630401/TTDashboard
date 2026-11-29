@@ -29,6 +29,9 @@ export async function pdfZuZeilen(daten) {
   return zeilen;
 }
 
+// Für Diagnose: Codes und PINs am Zeilenende unkenntlich machen.
+export const maskiere = (z) => z.replace(/\b[A-Z0-9]{8,16}\s*$/, '[CODE]').replace(/\b\d{4,6}\s*$/, '[PIN]');
+
 const DATUM = /^(Mo|Di|Mi|Do|Fr|Sa|So)\.\s*(\d{2}\.\d{2}\.\d{4})\s+(\d{2}:\d{2})\s*(.*)$/;
 
 export function zeilenAuswerten(zeilen) {
@@ -37,20 +40,22 @@ export function zeilenAuswerten(zeilen) {
   const art = zeilen[titel] === 'Spiel-PINs' ? 'pin' : 'code';
   const mannschaft = zeilen[titel - 1];
   const spiele = [];
+  const unerkannt = [];
   for (const z of zeilen) {
     const spalten = z.split(/\s{2,}/);
-    if (spalten.length < 4) continue;
+    const sieht_aus_wie_spiel = /^(Mo|Di|Mi|Do|Fr|Sa|So)\.\s*\d{2}\.\d{2}\.\d{4}/.test(z);
+    if (spalten.length < 4) { if (sieht_aus_wie_spiel) unerkannt.push(maskiere(z)); continue; }
     const wert = spalten.at(-1);
     const m = DATUM.exec(spalten[0]);
-    if (!m) continue;
-    if (art === 'pin' ? !/^\d{4,6}$/.test(wert) : !/^[A-Z0-9]{8,16}$/.test(wert)) continue;
+    if (!m) { if (sieht_aus_wie_spiel) unerkannt.push(maskiere(z)); continue; }
+    if (art === 'pin' ? !/^\d{4,6}$/.test(wert) : !/^[A-Z0-9]{8,16}$/.test(wert)) { if (sieht_aus_wie_spiel) unerkannt.push(maskiere(z)); continue; }
     spiele.push({
       datum: m[2], zeit: m[3], halle: m[4].replace(/[()]/g, '').trim(),
       heim: spalten[1], gast: spalten[2], [art]: wert,
     });
   }
   if (!spiele.length) throw new Error(`Keine Spiele im PDF gefunden (${mannschaft})`);
-  return { mannschaft, art, spiele };
+  return { mannschaft, art, spiele, unerkannt };
 }
 
 // Führt Codes und PINs pro Spiel zusammen (Codes gibt es nur für Heimspiele).

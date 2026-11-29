@@ -2,13 +2,13 @@
 // Gibt 'erfolgreich' | 'bereits' | 'captcha' | 'fehlgeschlagen' zurück. Passwörter werden nie ausgegeben.
 export async function anmelden(page, { dienst, benutzer, passwort, idZugang = null, log = console.log }) {
   // Cookie-Banner nur notwendige Cookies, falls vorhanden.
-  await page.getByRole('button', { name: /nur notwendige|ablehnen|reject/i }).first().click({ timeout: 3000 }).catch(() => {});
+  await page.getByRole('button', { name: /nur notwendige|ablehnen|reject/i }).first().click({ timeout: 1500 }).catch(() => {});
 
   // Zur Anmeldeseite: Link/Button "Login"/"Anmelden" suchen, sonst manuell.
   const pw = page.locator('input[type=password]');
   if (!(await pw.count())) {
     await page.getByRole('link', { name: /log ?in|anmelden/i }).or(page.getByRole('button', { name: /log ?in|anmelden/i }))
-      .first().click({ timeout: 5000 }).catch(() => {});
+      .first().click({ timeout: 2500 }).catch(() => {});
   }
   const formularFeld = page.locator('input[type=password]:visible, input[type=email]:visible, form input[type=text]:visible').first();
   try {
@@ -60,7 +60,7 @@ export async function anmelden(page, { dienst, benutzer, passwort, idZugang = nu
     const hostVorher = new URL(page.url()).host; // vor dem Absenden merken, danach wird ggf. weitergeleitet
     if (await absenden.count()) await absenden.click(); else await (hatPw ? pwFeld : nutzerFeld).press('Enter');
     if (hatPw) { pwAbgeschickt = true; pwHosts.add(hostVorher); }
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(750);
     const meldung = await page.locator('.alert, .error, .kc-feedback-text, [role=alert]').first().innerText().catch(() => '');
     if (meldung.trim()) log(`  Meldung der Seite: ${meldung.trim().slice(0, 120)}`);
   }

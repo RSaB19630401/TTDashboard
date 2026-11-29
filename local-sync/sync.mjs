@@ -51,9 +51,15 @@ try {
     }
     const d = zeilenAuswerten(await pdfZuZeilen(daten));
     console.log(`  ${d.mannschaft}: ${d.spiele.length} ${d.art === 'pin' ? 'PINs' : 'Spielcodes'}`);
+    for (const z of d.unerkannt) console.log(`    nicht erkannt: ${z}`);
     dokumente.push(d);
   }
   const alle = zusammenfuehren(...dokumente);
+  // Plausibilität: Jedes Spiel mit Code (Heimspiel) sollte auch eine PIN haben.
+  for (const [m, spiele] of Object.entries(alle)) {
+    const ohnePin = spiele.filter((s) => s.code && !s.pin);
+    for (const s of ohnePin) console.log(`  Hinweis ${m}: Spiel ${s.datum} ${s.heim} – ${s.gast} hat Code, aber keine PIN.`);
+  }
   console.log(`Gelesen: ${Object.keys(alle).length} Mannschaften.`);
 
   if (nurPruefen) console.log('Nur geprüft, nichts hochgeladen.');

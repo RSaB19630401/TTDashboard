@@ -30,6 +30,6 @@ await page.goto(startArg ? startArg.slice(8) : START[dienst]);
 
 const ergebnis = await anmelden(page, { dienst, benutzer, passwort, idZugang });
 if (ergebnis === 'bereits') { await browser.close(); process.exit(0); }
-console.log('Browser schließt in 20 Sekunden.');
-await page.waitForTimeout(20000);
+console.log('Browser schließt in 10 Sekunden.');
+await page.waitForTimeout(10000);
 await browser.close();

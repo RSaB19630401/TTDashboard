@@ -17,7 +17,7 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || proce
   const context = await chromium.launchPersistentContext(PROFIL, { headless: false });
   const page = context.pages()[0] || await context.newPage();
   await page.goto(START);
-  await page.getByRole('button', { name: /nur notwendige|ablehnen|reject/i }).first().click({ timeout: 3000 }).catch(() => {});
+  await page.getByRole('button', { name: /nur notwendige|ablehnen|reject/i }).first().click({ timeout: 1500 }).catch(() => {});
 
   if (await istAngemeldet(page)) {
     console.log('myTischtennis: Sitzung ist noch gültig, nichts zu tun.');
@@ -31,8 +31,8 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || proce
     ];
     for (const k of kandidaten) {
       if (await page.locator('input[type=password]:visible').count()) break;
-      await k.first().click({ timeout: 3000 }).catch(() => {});
-      await page.waitForTimeout(1500);
+      await k.first().click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(750);
     }
     const pw = page.locator('input[type=password]:visible').first();
     if (!(await pw.count())) console.log('Bitte oben rechts auf das Personen-Symbol klicken, ich warte auf das Anmeldefenster (bis zu 2 Minuten).');

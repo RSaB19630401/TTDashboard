@@ -46,3 +46,9 @@ test('führt Code und PIN pro Spiel zusammen', () => {
 test('fremdes PDF wird abgelehnt', () => {
   assert.throws(() => zeilenAuswerten(['Irgendwas']), /Unbekanntes PDF/);
 });
+
+test('nicht erkannte Spielzeilen werden maskiert gemeldet', () => {
+  const d = zeilenAuswerten([...pins, 'Sa. 05.12.2026 18:00 1 TV Sehr Langer Vereinsname II TV Brühl III   9999']);
+  assert.equal(d.unerkannt.length, 1);
+  assert.ok(!d.unerkannt[0].includes('9999'));
+});
