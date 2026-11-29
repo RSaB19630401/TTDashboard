@@ -45,10 +45,11 @@ for (let stufe = 1; stufe <= 3; stufe++) {
   const nutzerFeld = page.locator('input[type=email]:visible, input[type=text]:visible, input:not([type]):visible').first();
   const hatPw = await pwFeld.count();
   if (!hatPw && !(await nutzerFeld.count())) break;
-  const z = idZugang && new URL(page.url()).host.includes('ttde-id') ? idZugang : { benutzer, passwort };
+  const nutzeId = idZugang && new URL(page.url()).host.includes('ttde-id');
+  const z = nutzeId ? idZugang : { benutzer, passwort };
   if ((await nutzerFeld.count()) && !(await nutzerFeld.inputValue())) await nutzerFeld.fill(z.benutzer);
   if (hatPw) await pwFeld.fill(z.passwort);
-  console.log(`Stufe ${stufe}: ${new URL(page.url()).host} – ${hatPw ? 'Benutzer + Passwort' : 'nur Benutzer'} übermittelt`);
+  console.log(`Stufe ${stufe}: ${new URL(page.url()).host} – ${hatPw ? 'Benutzer + Passwort' : 'nur Benutzer'} übermittelt (Eintrag ${nutzeId ? 'clicktt-id' : dienst})`);
   const absenden = page.getByRole('button', { name: /log ?in|anmelden|weiter|next/i }).first();
   await Promise.all([
     page.waitForLoadState('networkidle').catch(() => {}),

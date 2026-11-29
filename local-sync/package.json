@@ -7,6 +7,7 @@
     "kalibrieren": "node kalibrieren.mjs",
     "einlesen": "node einlesen.mjs",
     "login-test": "node login-test.mjs",
+    "zugang-pruefen": "node zugang-pruefen.mjs",
     "test": "node --test lib/*.test.mjs"
   },
   "dependencies": {
