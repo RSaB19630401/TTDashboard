@@ -2,7 +2,7 @@
 // Aufruf: npm run einlesen -- <pdf> [<pdf> ...]   (Option --nur-pruefen: kein Upload)
 import { readFile } from 'node:fs/promises';
 import { pdfZuZeilen, zeilenAuswerten, zusammenfuehren } from './lib/pdf.mjs';
-import { laden } from './lib/zugang.mjs';
+import { hochladen } from './lib/upload.mjs';
 
 const args = process.argv.slice(2);
 const nurPruefen = args.includes('--nur-pruefen');
@@ -18,12 +18,6 @@ for (const f of dateien) {
 const daten = zusammenfuehren(...docs);
 if (nurPruefen) { console.log('Nur geprüft, nichts hochgeladen.'); process.exit(0); }
 
-// Adresse und Upload-Token des PIN-Dienstes liegen ebenfalls in der Anmeldeinformationsverwaltung.
-const { benutzer: dienstUrl, passwort: token } = laden('pindienst');
-const res = await fetch(new URL('/api/admin/pins', dienstUrl), {
-  method: 'PUT',
-  headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-  body: JSON.stringify(daten),
-});
-if (!res.ok) { console.error(`Upload fehlgeschlagen: HTTP ${res.status}`); process.exit(1); }
+const r = await hochladen(daten);
+if (!r.ok) { console.error(`Upload fehlgeschlagen: ${r.grund}`); process.exit(1); }
 console.log(`Hochgeladen: ${Object.keys(daten).join(', ')}`);

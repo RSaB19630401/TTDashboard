@@ -24,6 +24,11 @@ Diese Datei (nicht das PDF!) an Claude weitergeben; daraus wird der automatische
 `npm run mytt-sitzung`: Browser öffnet sich, E-Mail und Passwort werden eingetragen, **das Captcha klickst du selbst**.
 Die Sitzung bleibt im Ordner `profil/` (nie ins Repo) und wird wiederverwendet, bis myTischtennis sie beendet.
 
+## Automatischer Abruf
+`npm run sync -- --nur-pruefen`: meldet sich bei click-TT an, öffnet Downloads → aktuelle Saison und liest
+„Spielcodes (pdf)“ und „Spiel-PINs (pdf)“ aller Mannschaften (nur im Arbeitsspeicher). Ohne `--nur-pruefen`
+wird anschließend verschlüsselt zum PIN-Dienst hochgeladen. `--sichtbar` zeigt den Browser.
+
 ## Danach (folgt)
 `npm run sync`: Login mit gespeicherten Zugangsdaten, PDF laden, einlesen,
 verschlüsselt an den PIN-Dienst hochladen. Per Windows-Aufgabenplanung täglich.

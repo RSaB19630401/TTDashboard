@@ -9,6 +9,7 @@
     "login-test": "node login-test.mjs",
     "zugang-pruefen": "node zugang-pruefen.mjs",
     "mytt-sitzung": "node mytt-sitzung.mjs",
+    "sync": "node sync.mjs",
     "test": "node --test lib/*.test.mjs"
   },
   "dependencies": {
