@@ -23,16 +23,26 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || proce
     console.log('myTischtennis: Sitzung ist noch gültig, nichts zu tun.');
   } else {
     const { benutzer, passwort } = laden('mytischtennis');
-    await page.getByRole('link', { name: /log ?in|anmelden/i }).or(page.getByRole('button', { name: /log ?in|anmelden/i }))
-      .first().click({ timeout: 5000 }).catch(() => {});
+    // Login öffnet sich über das Personen-Symbol oben rechts (Icon-Button ohne Text).
+    const kandidaten = [
+      page.getByRole('button', { name: /log ?in|anmelden|konto|account|profil|benutzer|user/i }),
+      page.getByRole('link', { name: /log ?in|anmelden|konto|account|profil|benutzer|user/i }),
+      page.locator('header button:has(svg), header a:has(svg)').last(),
+    ];
+    for (const k of kandidaten) {
+      if (await page.locator('input[type=password]:visible').count()) break;
+      await k.first().click({ timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+    }
     const pw = page.locator('input[type=password]:visible').first();
+    if (!(await pw.count())) console.log('Bitte oben rechts auf das Personen-Symbol klicken, ich warte auf das Anmeldefenster (bis zu 2 Minuten).');
     try {
-      await pw.waitFor({ timeout: 15000 });
+      await pw.waitFor({ timeout: 120000 });
       await page.locator('input[type=email]:visible, input[name*=mail i]:visible, input[type=text]:visible').first().fill(benutzer);
       await pw.fill(passwort);
       console.log('E-Mail und Passwort sind eingetragen.');
     } catch {
-      console.log('Anmeldefenster nicht gefunden – bitte selbst öffnen und anmelden.');
+      console.log('Anmeldefenster nicht erschienen – bitte selbst anmelden.');
     }
     console.log('Bitte jetzt im Browser das Captcha anklicken und auf Login drücken (bis zu 3 Minuten).');
     const bis = Date.now() + 180000;
