@@ -28,24 +28,34 @@ if (!(await pw.count())) {
   await page.getByRole('link', { name: /log ?in|anmelden/i }).or(page.getByRole('button', { name: /log ?in|anmelden/i }))
     .first().click({ timeout: 5000 }).catch(() => {});
 }
+const formularFeld = page.locator('input[type=password]:visible, input[type=email]:visible, form input[type=text]:visible').first();
 try {
-  await pw.first().waitFor({ timeout: 20000 });
+  await formularFeld.waitFor({ timeout: 20000 });
 } catch {
   console.log('Anmeldeformular nicht gefunden. Bitte im Browser selbst zur Anmeldung gehen (60 s).');
-  await pw.first().waitFor({ timeout: 60000 });
+  await formularFeld.waitFor({ timeout: 60000 });
 }
-const form = pw.first().locator('xpath=ancestor::form[1]');
-await form.locator('input[type=email], input[type=text], input:not([type])').first().fill(benutzer);
-await pw.first().fill(passwort);
-await Promise.all([
-  page.waitForLoadState('networkidle').catch(() => {}),
-  pw.first().press('Enter'),
-]);
-await page.waitForTimeout(5000);
-
-const nochFormular = await page.locator('input[type=password]').count();
+// Mehrstufig: click-TT leitet ggf. zur "click-TT ID" (ttde-id.liga.nu, OAuth2) weiter,
+// dort ist der Benutzername vorbefüllt und das Passwort wird abgefragt.
+for (let stufe = 1; stufe <= 3; stufe++) {
+  const pwFeld = page.locator('input[type=password]:visible').first();
+  const nutzerFeld = page.locator('input[type=email]:visible, input[type=text]:visible, input:not([type]):visible').first();
+  const hatPw = await pwFeld.count();
+  if (!hatPw && !(await nutzerFeld.count())) break;
+  if ((await nutzerFeld.count()) && !(await nutzerFeld.inputValue())) await nutzerFeld.fill(benutzer);
+  if (hatPw) await pwFeld.fill(passwort);
+  console.log(`Stufe ${stufe}: ${new URL(page.url()).host} – ${hatPw ? 'Benutzer + Passwort' : 'nur Benutzer'} übermittelt`);
+  const absenden = page.getByRole('button', { name: /log ?in|anmelden|weiter|next/i }).first();
+  await Promise.all([
+    page.waitForLoadState('networkidle').catch(() => {}),
+    (await absenden.count()) ? absenden.click() : (hatPw ? pwFeld : nutzerFeld).press('Enter'),
+  ]);
+  await page.waitForTimeout(3000);
+  if (hatPw && !(await page.locator('input[type=password]:visible').count())) break;
+}
+const nochFormular = await page.locator('input[type=password]:visible').count();
 const fehler = await page.getByText(/ungültig|falsch|invalid|fehlgeschlagen/i).count();
-if (!nochFormular && !fehler) console.log(`${dienst}: Anmeldung ERFOLGREICH (Seite: ${new URL(page.url()).host})`);
+if (!nochFormular && !fehler) console.log(`${dienst}: Anmeldung ERFOLGREICH, zurück auf ${new URL(page.url()).host}`);
 else if (/captcha/i.test(await page.content())) console.log(`${dienst}: Captcha erkannt, automatische Anmeldung nicht möglich.`);
 else console.log(`${dienst}: Anmeldung FEHLGESCHLAGEN oder weitere Abfrage (z. B. Zwei-Faktor). Bitte Browser ansehen.`);
 console.log('Browser schließt in 20 Sekunden.');
