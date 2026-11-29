@@ -38,29 +38,32 @@ try {
     for (const t of [...new Set(texte)]) log(`  ${t}`);
   };
 
+  // Erst alle passenden Links (Text + Adresse) einsammeln, dann ohne Klick auf der Seite laden,
+  // damit Menüpunkte wie „Meldung“ die Seite nicht wechseln.
   const pdfsLaden = async (titel) => {
-    const links = page.locator('a').filter({ hasText: GESUCHT });
-    const n = await links.count();
-    for (let i = 0; i < n; i++) {
-      const link = links.nth(i);
-      const text = (await link.textContent()).replace(/\s+/g, ' ').trim();
-      if (TABU.test(text)) continue;
-      const href = new URL(await link.getAttribute('href'), page.url()).toString();
+    const kandidaten = (await page.locator('a[href]').evaluateAll((as) => as.map((a) => ({
+      text: a.textContent.replace(/\s+/g, ' ').trim(), href: a.href,
+    })))).filter((k) => GESUCHT.test(k.text) && !TABU.test(k.text) && /pdf/i.test(k.text));
+    let i = 0;
+    for (const { text, href } of kandidaten) {
+      i++;
       let daten = await context.request.get(href).then((r) => r.body()).catch(() => Buffer.alloc(0));
       if (daten.subarray(0, 4).toString() !== '%PDF') {
+        const neben = await context.newPage();
         try {
-          const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), link.click()]);
+          const [dl] = await Promise.all([neben.waitForEvent('download', { timeout: 15000 }), neben.goto(href).catch(() => {})]);
           const teile = []; for await (const t of await dl.createReadStream()) teile.push(t);
           daten = Buffer.concat(teile);
-        } catch { log(`  (${text}: kein PDF-Download, evtl. eigene Seite)`); continue; }
+        } catch { /* kein Download */ } finally { await neben.close(); }
       }
       if (daten.subarray(0, 4).toString() !== '%PDF') { log(`  (${text}: kein PDF)`); continue; }
-      const name = `${titel}-${i + 1}-${text.replace(/[^\w-]+/g, '_')}.pdf`;
+      const name = `${titel}-${i}-${text.replace(/[^\w-]+/g, '_')}.pdf`;
       await writeFile(new URL(name, ZIEL), daten);
       const zeilen = await pdfZuZeilen(daten);
       log(`\n== ${text} (${name}, ${zeilen.length} Zeilen) – erste 40 Zeilen ==`);
       for (const z of zeilen.slice(0, 40)) log(`  ${z}`);
     }
+    if (!kandidaten.length) log(`  (keine passenden PDF-Links auf ${titel})`);
   };
 
   await page.getByRole('link', { name: /^\s*Downloads\s*$/ }).first().click();
