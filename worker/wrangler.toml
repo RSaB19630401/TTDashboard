@@ -1,14 +1,14 @@
-name = "ttdashboard-pins"
+name = "ttdashboard"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 # KV-Namespace-ID nach `wrangler kv namespace create TT` eintragen.
 [[kv_namespaces]]
 binding = "TT"
-id = "BITTE_EINTRAGEN"
+id = "ff9c39234478413fa7e8eae87119d756"
 
 [vars]
-ACCESS_TEAM_DOMAIN = "BITTE_EINTRAGEN.cloudflareaccess.com"
-ACCESS_AUD = "BITTE_EINTRAGEN"
+ACCESS_TEAM_DOMAIN = "rs-group-2026.cloudflareaccess.com"
+ACCESS_AUD = "edfcc9d4f3d3ad34a77a99f14b59ca02ce32f14978956fd18f6570e8e0a32dbb"
 
 # Secrets (nie ins Repo): wrangler secret put PIN_KEY / UPLOAD_TOKEN
