@@ -34,6 +34,8 @@ nav button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:v
 .haupt{font:inherit;padding:8px 16px;border:0;border-radius:8px;background:var(--accent);color:#fff;margin-top:8px}
 #hinweis{margin-top:8px}.fehler{color:#c62828}
 nav{flex-wrap:wrap}
+nav.klassen{margin:4px 0 8px}nav.klassen button{font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--fg)}
+nav.klassen button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
 th{font-weight:600;color:var(--muted);position:sticky;top:0;background:var(--bg)}td.zahl,th.zahl{text-align:right;font-variant-numeric:tabular-nums}
 .werkzeug{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.werkzeug input,.werkzeug select{font:inherit;font-size:15px;padding:5px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
@@ -41,7 +43,7 @@ th{font-weight:600;color:var(--muted);position:sticky;top:0;background:var(--bg)
 .zeile{display:grid;grid-template-columns:3em 3.6em 1fr auto;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)}.zeile:last-child{border-bottom:0}
 .zeile .p{color:var(--muted)}.zeile.neu{background:color-mix(in srgb,var(--accent) 12%,transparent)}.verm{font-size:12px;color:var(--muted)}
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
-@media print{header nav,header select,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
+@media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
 <header><h1>TV Brühl · Spielcodes &amp; PINs</h1><div class="meta" id="wer">Lade …</div>
 <nav id="tabs"><button data-tab="liste" aria-pressed="true">Spielcodes</button><button data-tab="qttr" aria-pressed="false">Q-TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
@@ -206,9 +208,15 @@ function zeigeMeldung() {
   rundeSel.value = M.runde; rundeSel.onchange = () => ladeMeldung(rundeSel.value);
   wurzel.append(el('div', { class: 'werkzeug' }, rundeSel));
   if (!M.entwurf) { wurzel.append(el('p', { class: 'meta', text: 'Für diese Runde liegt noch keine Meldung aus click-TT vor.' })); return; }
-  const klasseSel = el('select', { 'aria-label': 'Altersklasse' }, ...M.entwurf.map(g => new Option(g.klasse, g.klasse)));
-  klasseSel.value = M.klasse; klasseSel.onchange = () => { M.klasse = klasseSel.value; M.hinweis = ''; zeigeMeldung(); };
-  wurzel.firstChild.append(klasseSel);
+  // Altersklassen als gut sichtbare Schaltflächen (Erwachsene, Jugend 15, Jugend 19 …), jede mit eigener Nummerierung.
+  const klassen = el('nav', { class: 'klassen', 'aria-label': 'Altersklasse' });
+  for (const g of M.entwurf) {
+    const anzahl = g.mannschaften.reduce((n, t) => n + t.spieler.length, 0);
+    const b = el('button', { 'aria-pressed': String(g.klasse === M.klasse), text: g.klasse + ' (' + g.mannschaften.length + ' Mannsch., ' + anzahl + ' Sp.)' });
+    b.onclick = () => { M.klasse = g.klasse; M.hinweis = ''; zeigeMeldung(); };
+    klassen.append(b);
+  }
+  wurzel.append(klassen);
   const plan = M.daten.plan;
   wurzel.append(el('p', { class: 'meta', text: (plan ? 'Gespeicherter Entwurf vom ' + new Date(plan.geaendert).toLocaleString('de-DE') + '. ' : '') + 'Ausgangsbasis: ' + M.quelle + '.' }));
   const gruppe = M.entwurf.find(g => g.klasse === M.klasse);
