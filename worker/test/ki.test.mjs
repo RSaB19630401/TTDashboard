@@ -39,6 +39,7 @@ test('Antwort wird zerlegt; erfundene Ergebnisse werden abgelehnt', () => {
   assert.deepEqual(antwortPruefen('# **Klarer Sieg**\n\nAbsatz eins mit 10:0.\n\nAbsatz zwei.', f), { ueberschrift: 'Klarer Sieg', absaetze: ['Absatz eins mit 10:0.', 'Absatz zwei.'] });
   assert.throws(() => antwortPruefen('Titel\n\nEs stand 7:3.', f), /7:3/);
   assert.throws(() => antwortPruefen('Nur eine Zeile', f), /Überschrift/);
+  assert.doesNotThrow(() => antwortPruefen('Titel\n\nNach 2:1-Satzführung gewann sie.', f));
 });
 
 test('Jeder Bericht wird einmal geschrieben und gespeichert', async () => {

@@ -72,6 +72,7 @@ export function antwortPruefen(text, fakten) {
   const bekannt = new Set();
   for (const [, p, q] of fakten.matchAll(/(\d+):(\d+)/g)) { bekannt.add(`${+p}:${+q}`); bekannt.add(`${+q}:${+p}`); }
   for (const [m, p, q] of sauber.matchAll(/(?<![\d:.])(\d+):(\d+)(?![\d:])/g)) {
+    if (+p <= 3 && +q <= 3) continue; // Satzstände innerhalb eines Spiels (z. B. 2:1-Satzführung) ergeben sich aus den Sätzen
     if (!bekannt.has(`${+p}:${+q}`)) throw new Error(`Ergebnis ${m} steht nicht im Spielbericht`);
   }
   return { ueberschrift, absaetze };
