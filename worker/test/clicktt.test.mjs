@@ -156,3 +156,20 @@ test('myTischtennis-Rangliste angemeldet: Spalte TTR, Name als Link, person-ID',
   assert.equal(r.spieler[1].ttr, 1400);
   assert.equal(parseRanglisteTabelle(html.replace('<th>TTR</th>', '<th>Q-TTR</th>')).wert, 'Q-TTR');
 });
+
+test('Erzählender Bericht: Ton nach Ergebnis, kampflos sachlich, nur echte Daten', async () => {
+  const { erzaehlung } = await import('../src/spiele.js');
+  const spiel = parseVereinsspielplan(VEREINSPLAN)[1];
+  const b = parseBericht(BERICHT);
+  const sieg = erzaehlung({ ...spiel, ergebnis: '9:7' }, b);
+  assert.ok(sieg.absaetze.some((a) => /12:10 im Entscheidungssatz/.test(a)));
+  assert.ok(sieg.absaetze.some((a) => /Ungeschlagen blieb Anna Muster \(2:0\)/.test(a)));
+  assert.ok(sieg.absaetze.some((a) => /1 Stunde und 45 Minuten/.test(a)));
+  const niederlage = erzaehlung({ ...spiel, ergebnis: '1:9' }, b);
+  assert.ok(!/Sieg|gewinnt|stolz/.test(niederlage.ueberschrift + niederlage.absaetze.at(-1)));
+  const kampflos = erzaehlung(parseVereinsspielplan(VEREINSPLAN)[2], b);
+  assert.equal(kampflos.absaetze.length, 1);
+  assert.match(kampflos.absaetze[0], /nicht antreten/);
+  assert.equal(erzaehlung({ ...spiel, ergebnis: '9:7' }, b).ueberschrift, sieg.ueberschrift, 'gleiche Eingabe, gleicher Text');
+  assert.ok(spielbericht({ ...spiel, ergebnis: '9:7', gast: '<b>X</b>' }, b).prosa.html.includes('&lt;b&gt;X'));
+});

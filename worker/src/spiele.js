@@ -88,7 +88,107 @@ export function spielbericht(spiel, bericht) {
   const titel = `${spiel.heim} – ${spiel.gast} ${spiel.ergebnis || ''}`.trim();
   const tabelleHtml = sp.length ? `<table class="ttb-bericht"><thead><tr><th></th><th>${esc(spiel.heim)}</th><th>${esc(spiel.gast)}</th><th>Sätze</th></tr></thead><tbody>${sp.map((s) => `<tr><td>${esc(s.paarung)}</td><td>${esc(s.heim.map((p) => nameKurz(p.name)).join(' / '))}</td><td>${esc(s.gast.map((p) => nameKurz(p.name)).join(' / '))}</td><td>${esc(s.saetzeStand || '')} <small>(${esc(s.saetze.join(', '))})</small></td></tr>`).join('')}</tbody></table>` : '';
   const html = `<article class="ttb-spielbericht"><h3>${esc(titel)}</h3><p><small>${esc(spiel.liga || '')} · ${esc(datumLang(spiel.datum))}</small></p>${absaetze.map((a) => `<p>${esc(a)}</p>`).join('')}${tabelleHtml}</article>`;
-  return { titel, text: absaetze.join(' '), html };
+  const prosa = erzaehlung(spiel, bericht);
+  const prosaHtml = prosa ? `<article class="ttb-spielbericht ttb-erzaehlung"><h3>${esc(prosa.ueberschrift)}</h3><p><small>${esc(spiel.liga || '')} · ${esc(datumLang(spiel.datum))}</small></p>${prosa.absaetze.map((a) => `<p>${esc(a)}</p>`).join('')}</article>` : null;
+  return { titel, text: absaetze.join(' '), html, prosa: prosa ? { ueberschrift: prosa.ueberschrift, text: [prosa.ueberschrift, ...prosa.absaetze].join('\n\n'), html: prosaHtml } : null };
+}
+
+// Erzählender Spielbericht. Stützt sich nur auf die Daten des Spielberichts (Reihenfolge, Sätze, Zwischenstände)
+// und erfindet nichts dazu (keine Zuschauer, Zitate oder Stimmungen, die nicht aus dem Ergebnis folgen).
+// Der Ton richtet sich nach dem Ergebnis: Sieg begeistert, knappe Niederlage kämpferisch, klare Niederlage sachlich.
+export function erzaehlung(spiel, bericht) {
+  const seite = unsereSeite(spiel);
+  if (!seite || !spiel.ergebnis) return null;
+  const wir = seite === 'heim' ? spiel.heim : spiel.gast;
+  const die = seite === 'heim' ? spiel.gast : spiel.heim;
+  const [h, g] = spiel.ergebnis.split(':').map(Number);
+  const [u, d] = seite === 'heim' ? [h, g] : [g, h];
+  const zuHause = seite === 'heim';
+  // Deterministische Auswahl der Formulierung (gleiches Spiel, gleicher Text)
+  let saat = 0; for (const c of String(spiel.meeting || spiel.datum + wir)) saat = (saat * 31 + c.charCodeAt(0)) >>> 0;
+  const w = (...varianten) => varianten[(saat++) % varianten.length];
+  const n = (p) => { const [nach, vor] = String(p.name).split(',').map((x) => x.trim()); return vor ? `${vor} ${nach}` : nach; };
+  const unsere = (e) => e[seite].map(n).join(' und ');
+  const gegner = (e) => e[seite === 'heim' ? 'gast' : 'heim'].map(n).join(' und ');
+
+  if (spiel.nichtAngetreten) {
+    return { ueberschrift: `${wir} ${u > d ? 'kampflos erfolgreich' : 'ohne Punkte'}`, absaetze: [u > d
+      ? `Die Punkte gingen diesmal ohne Ballwechsel an ${wir}: ${die} konnte zur Begegnung nicht antreten, die Partie wurde mit ${u}:${d} gewertet.`
+      : `Bitter für ${wir}: Die Begegnung gegen ${die} wurde mit ${u}:${d} gewertet, weil keine vollständige Mannschaft antreten konnte.`] };
+  }
+  const spiele = (bericht?.spiele || []).filter((e) => e.sieger);
+  const sieg = u > d, remis = u === d, knapp = Math.abs(u - d) <= 2, deutlich = Math.abs(u - d) >= 6;
+
+  // Überschrift
+  const ueberschrift = sieg
+    ? (deutlich ? w(`Souveräner ${u}:${d}-Erfolg für ${wir}`, `${wir} lässt nichts anbrennen`, `Klare Sache: ${wir} siegt ${u}:${d}`)
+      : knapp ? w(`Nervenstark! ${wir} gewinnt ${u}:${d}`, `Krimi mit Happy End für ${wir}`, `${wir} behält die Nerven`)
+        : w(`${wir} siegt verdient mit ${u}:${d}`, `Starker Auftritt von ${wir}`))
+    : remis ? w(`Punkteteilung nach spannendem Kampf`, `${u}:${d} – ${wir} holt einen Punkt`)
+      : knapp ? w(`Knapp vorbei für ${wir}`, `${wir} verkauft sich teuer`, `Nur haarscharf geschlagen`)
+        : deutlich ? `${wir} unterliegt ${die}` : `${wir} muss sich ${die} geschlagen geben`;
+
+  const absaetze = [];
+  // Einstieg
+  absaetze.push(sieg
+    ? w(`${zuHause ? 'Vor heimischer Kulisse' : 'Auswärts bei ' + die} zeigte ${wir} am ${datumLang(spiel.datum)} eine ${deutlich ? 'ganz starke' : 'engagierte'} Leistung und gewann mit ${u}:${d}${zuHause ? ' gegen ' + die : ''}.`,
+      `Was für ein Spieltag für ${wir}: ${zuHause ? 'Gegen ' + die : 'Bei ' + die} stand am Ende ein ${u}:${d}-Sieg auf der Anzeigetafel.`)
+    : remis ? `${zuHause ? 'In eigener Halle' : 'Auswärts bei ' + die} trennte sich ${wir} ${zuHause ? 'von ' + die + ' ' : ''}mit ${u}:${d} – ein Ergebnis, das den umkämpften Verlauf gut widerspiegelt.`
+      : knapp ? `${zuHause ? 'In eigener Halle' : 'Auswärts bei ' + die} war für ${wir} mehr drin: Am Ende stand eine knappe ${u}:${d}-Niederlage${zuHause ? ' gegen ' + die : ''}.`
+        : `${zuHause ? 'Gegen ' + die : 'Bei ' + die} musste sich ${wir} mit ${u}:${d} geschlagen geben.`);
+
+  if (spiele.length) {
+    // Doppel
+    const doppel = spiele.filter((e) => e.doppel && spiele.indexOf(e) < 3);
+    if (doppel.length) {
+      const ds = doppel.filter((e) => e.sieger === seite).length, dn = doppel.length - ds;
+      absaetze.push(ds > dn ? w(`Der Start gelang nach Maß: ${ds}:${dn} aus den Eingangsdoppeln.`, `Schon in den Doppeln legte ${wir} mit ${ds}:${dn} vor.`)
+        : ds < dn ? w(`Der Start ging daneben, die Doppel gingen mit ${ds}:${dn} an ${die}.`, `Nach den Doppeln lag ${wir} mit ${ds}:${dn} hinten.`)
+          : `Nach den Doppeln stand es ausgeglichen ${ds}:${dn}.`);
+    }
+    // Verlauf: Zwischenstände, Rückstand, Führungswechsel
+    let a = 0, b = 0, maxRueck = 0, maxVor = 0, wechsel = 0, fuehrung = 0, rueckStand = null;
+    for (const e of spiele) {
+      if (e.sieger === seite) a++; else b++;
+      if (b - a > maxRueck) { maxRueck = b - a; rueckStand = `${a}:${b}`; }
+      maxVor = Math.max(maxVor, a - b);
+      const f = Math.sign(a - b); if (f && fuehrung && f !== fuehrung) wechsel++; if (f) fuehrung = f;
+    }
+    if (sieg && maxRueck >= 2) absaetze.push(w(`Dabei sah es lange nicht danach aus: Beim Stand von ${rueckStand} lag ${wir} deutlich zurück – doch die Mannschaft kämpfte sich eindrucksvoll zurück.`, `Bemerkenswert war die Moral: Nach einem ${rueckStand}-Rückstand drehte ${wir} die Partie.`));
+    else if (!sieg && !remis && maxVor >= 2) absaetze.push(`Dabei hatte ${wir} zwischenzeitlich mit ${maxVor} Punkten vorn gelegen, konnte den Vorsprung aber nicht ins Ziel retten.`);
+    else if (wechsel >= 2) absaetze.push(`Die Führung wechselte ${wechsel} Mal hin und her – Spannung pur.`);
+    // Fünfsatzspiele
+    const fuenf = spiele.filter((e) => !e.doppel && e.saetze.length === 5);
+    const fuenfGew = fuenf.filter((e) => e.sieger === seite);
+    if (fuenf.length >= 2) absaetze.push(`${fuenf.length} Einzel gingen über die volle Distanz von fünf Sätzen${fuenfGew.length ? `, ${fuenfGew.length} davon entschied ${wir} für sich` : ''}.`);
+    // Aufholjagd im Einzel: 0:2 Sätze zurück und gewonnen
+    const satzWir = (x) => { const [p, q] = x.split(':').map(Number); return seite === 'heim' ? p > q : q > p; };
+    const comeback = spiele.find((e) => !e.doppel && e.sieger === seite && e.saetze.length === 5 && !satzWir(e.saetze[0]) && !satzWir(e.saetze[1]));
+    if (comeback) absaetze.push(w(`Ein Sonderlob verdient ${unsere(comeback)}: Nach 0:2-Satzrückstand gegen ${gegner(comeback)} drehte ${n(comeback[seite][0]).split(' ')[0]} das Spiel noch zum Sieg.`, `Besonders sehenswert: ${unsere(comeback)} lag gegen ${gegner(comeback)} bereits 0:2 in Sätzen zurück und gewann trotzdem noch im Entscheidungssatz.`));
+    else if (fuenfGew.length === 1 && fuenf.length < 2) { const e = fuenfGew[0]; absaetze.push(`Nervenstark zeigte sich ${unsere(e)} beim ${e.saetze[4].split(':').map(Number).sort((x, y) => y - x).join(':')} im Entscheidungssatz gegen ${gegner(e)}.`); }
+    // Verlängerungssätze (12:10 und mehr) zu unseren Gunsten
+    const eng = spiele.flatMap((e) => e.saetze).filter((x) => { const [p, q] = x.split(':').map(Number); return Math.max(p, q) >= 12 && satzWir(x); }).length;
+    if (eng >= 2) absaetze.push(`${eng} Sätze gewann ${wir} erst in der Verlängerung – ${sieg ? 'die Nerven hielten' : 'umkämpft bis zum letzten Ball'}.`);
+    // Ungeschlagene
+    const bilanz = new Map();
+    for (const e of spiele.filter((x) => !x.doppel)) for (const p of e[seite]) { const k = n(p); const v = bilanz.get(k) || { s: 0, n: 0 }; v[e.sieger === seite ? 's' : 'n']++; bilanz.set(k, v); }
+    const stark = [...bilanz].filter(([, v]) => v.s >= 2 && !v.n).map(([k, v]) => `${k} (${v.s}:0)`);
+    if (stark.length) absaetze.push(sieg ? `Ungeschlagen blieb${stark.length > 1 ? 'en' : ''} ${stark.join(' und ')} – ${stark.length > 1 ? 'wichtige Bausteine' : 'ein wichtiger Baustein'} zum Erfolg.` : `Lichtblick${stark.length > 1 ? 'e waren' : ' war'} ${stark.join(' und ')} mit einer makellosen Einzelbilanz.`);
+    // Entscheidendes Spiel
+    const letztes = spiele[spiele.length - 1];
+    if ((sieg || !remis) && knapp && !letztes.doppel) {
+      absaetze.push(letztes.sieger === seite && sieg ? w(`Den Schlusspunkt setzte ${unsere(letztes)} mit dem ${letztes.saetzeStand ? (seite === 'heim' ? letztes.saetzeStand : letztes.saetzeStand.split(':').reverse().join(':')) : ''}-Erfolg gegen ${gegner(letztes)}.`, `Den entscheidenden Punkt holte ${unsere(letztes)} gegen ${gegner(letztes)}.`)
+        : !sieg && letztes.sieger !== seite ? `Im letzten Spiel musste sich ${unsere(letztes)} ${gegner(letztes)} geschlagen geben.` : '');
+    }
+  }
+  const dauer = bericht && bericht.beginn && bericht.ende ? (() => { const [a1, a2] = bericht.beginn.split(':').map(parseFloat); const [b1, b2] = bericht.ende.split(':').map(parseFloat); let m = (b1 * 60 + b2) - (a1 * 60 + a2); if (m < 0) m += 1440; return m; })() : null;
+  if (dauer && dauer > 30) absaetze.push(`Nach ${Math.floor(dauer / 60)} Stunde${Math.floor(dauer / 60) === 1 ? '' : 'n'}${dauer % 60 ? ' und ' + (dauer % 60) + ' Minuten' : ''} Spielzeit stand das Ergebnis fest.`);
+  // Ausblick
+  absaetze.push(sieg ? w('Ein Ergebnis, auf das die Mannschaft stolz sein kann – weiter so!', 'Glückwunsch an das ganze Team!', 'Mit diesem Schwung geht es in die nächsten Aufgaben.')
+    : remis ? 'Ein Punkt, mit dem man leben kann – beim nächsten Mal soll es wieder für beide reichen.'
+      : knapp ? 'Trotz der Niederlage hat die Mannschaft gezeigt, dass sie mithalten kann. Beim nächsten Mal fällt das Glück vielleicht auf die andere Seite.'
+        : 'Abhaken, daraus lernen und im nächsten Spiel wieder angreifen.');
+  return { ueberschrift, absaetze: absaetze.filter(Boolean) };
 }
 
 // Kalender im iCalendar-Format (RFC 5545), Zeiten in Europe/Berlin.

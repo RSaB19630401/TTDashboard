@@ -70,6 +70,7 @@ details.bericht{margin-top:8px}details.bericht summary{cursor:pointer;color:var(
 .bericht table{font-size:13px;margin-top:6px}.bericht td small{color:var(--muted)}
 tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparent)}
 .scroll{overflow-x:auto;border-radius:18px}.scroll table{min-width:100%}td.rang{white-space:nowrap}
+.erzaehlung{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.erzaehlung h4{margin:0 0 4px;font:600 14px Roboto,system-ui,sans-serif;color:var(--muted)}.erzaehlung .titel{font:600 17px Roboto,system-ui,sans-serif;color:var(--blau);margin:4px 0}
 .abo{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 16px;margin:12px 0;font-size:14px}
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
 @media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
@@ -465,6 +466,14 @@ function spielKarte(s) {
       t.append(tb); d.append(el('div', { class: 'scroll' }, t));
     }
     d.append(el('div', { class: 'links' }, txt, html));
+    if (s.bericht.prosa) {
+      const ph = el('button', { class: 'klein', text: 'HTML kopieren' }); ph.onclick = () => kopieren(s.bericht.prosa.html, ph);
+      const pt = el('button', { class: 'klein', text: 'Text kopieren' }); pt.onclick = () => kopieren(s.bericht.prosa.text, pt);
+      const sec = el('div', { class: 'erzaehlung' }, el('h4', { text: 'Erzählender Bericht' }), el('p', { class: 'titel', text: s.bericht.prosa.ueberschrift }));
+      for (const a of s.bericht.prosa.text.split(String.fromCharCode(10, 10)).slice(1)) sec.append(el('p', { text: a }));
+      sec.append(el('div', { class: 'links' }, pt, ph));
+      d.append(sec);
+    }
     karte.append(d);
   }
   return karte;

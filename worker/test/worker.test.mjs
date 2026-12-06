@@ -191,3 +191,9 @@ test('TTR-Upload: nur mit Token, verschlüsselt, über /api/qttr lesbar', async 
   const j = await r.json();
   assert.equal(j.ttr.spieler[0].ttr, 1678);
 });
+
+test('Seitenskript ist gültiges JavaScript', async () => {
+  const { HTML } = await import('../src/ui.js');
+  const skript = HTML.match(/<script>([\s\S]*)<\/script>/)[1];
+  assert.doesNotThrow(() => new Function(skript));
+});
