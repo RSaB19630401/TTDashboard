@@ -146,3 +146,35 @@ test('Q-TTR und Meldung: Upload mit Token, Lesen für Angemeldete, Entwurf nur A
     headers: { ...(await hdr('ralf@example.org')), 'content-type': 'application/json', origin: 'https://boese.test' } }), env, deps);
   assert.equal(p2.status, 403);
 });
+
+test('Spiele: alle Angemeldeten lesen, Kalender-Abo nur mit Token', async () => {
+  const env = setup();
+  await upload(env);
+  env.TT.m.set('spiele', JSON.stringify({ spiele: [{ datum: '2026-12-11', zeit: '20:00', heim: 'TV Brühl', gast: 'Gast D', ortClub: '6817', ortNr: '1' }, { datum: '2026-12-12', zeit: '18:00', heim: 'Gast E', gast: 'TV Brühl II' }], lokale: { '6817:1': { name: 'TV Halle', adresse: 'Wiesenplätz 2, 68782 Brühl' } } }));
+  const r = await handle(req('/api/spiele', { headers: { 'cf-access-jwt-assertion': await token('mf1@example.org') } }), env, deps);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.spiele.length, 2);
+  assert.equal(j.darfAbrufen, false);
+  const pfad = new URL(j.kalender).pathname;
+  const k = await handle(req(pfad), env, deps);
+  assert.equal(k.status, 200);
+  assert.match(k.headers.get('content-type'), /text\/calendar/);
+  assert.equal(((await k.text()).match(/BEGIN:VEVENT/g) || []).length, 2);
+  const nurII = await (await handle(req(pfad + '?team=' + encodeURIComponent('TV Brühl II')), env, deps)).text();
+  assert.equal((nurII.match(/BEGIN:VEVENT/g) || []).length, 1);
+  assert.equal((await handle(req('/kalender/00000000-0000-0000-0000-000000000000.ics'), env, deps)).status, 404);
+});
+
+test('Abruf von Hand nur für Admin mit gleicher Herkunft', async () => {
+  const env = setup();
+  let aufgerufen = 0;
+  const d = { ...deps, abrufen: async () => { aufgerufen++; return { ok: true }; } };
+  const mf = await handle(req('/api/abruf', { method: 'POST', headers: { origin: 'https://app.test', 'cf-access-jwt-assertion': await token('mf1@example.org') } }), env, d);
+  assert.equal(mf.status, 403);
+  const fremd = await handle(req('/api/abruf', { method: 'POST', headers: { origin: 'https://boese.test', 'cf-access-jwt-assertion': await token('ralf@example.org') } }), env, d);
+  assert.equal(fremd.status, 403);
+  const ok = await handle(req('/api/abruf', { method: 'POST', headers: { origin: 'https://app.test', 'cf-access-jwt-assertion': await token('ralf@example.org') } }), env, d);
+  assert.equal(ok.status, 200);
+  assert.equal(aufgerufen, 1);
+});

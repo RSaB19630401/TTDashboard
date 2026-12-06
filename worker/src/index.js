@@ -1,6 +1,8 @@
 import { encryptJson, decryptJson } from './crypto.js';
 import { getCerts, verifyAccessJwt } from './access.js';
 import { HTML } from './ui.js';
+import { abrufen } from './abruf.js';
+import { ics } from './spiele.js';
 
 // KV-Schema (Namespace TT):
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
@@ -11,6 +13,9 @@ import { HTML } from './ui.js';
 //                    "alle":[{"name","email"}] sehen alle Mannschaften (ohne Stammdaten-Bearbeitung).
 //   audit:<iso>:<email> -> Änderungsprotokoll der Stammdaten (365 Tage)
 //   spieler       -> verschlüsselt: {saison, qttr:{stichtage, spieler}, meldungen:{vorrunde, rueckrunde}} (vom lokalen Sync)
+//   spiele        -> öffentliche click-TT-Daten (Spielplan, Tabellen, Berichte, Bilanzen), täglich per Cron
+//   bericht:<meeting> -> zwischengespeicherter Spielbericht; lokal:<club> -> Spiellokale (30 Tage)
+//   kalender:token -> geheimer Teil der Kalender-Abo-Adresse /kalender/<token>.ics (ohne Access, nur öffentliche Termine)
 //   plan:<runde>  -> Meldungsentwurf des Admins: {gruppen:[{klasse, mannschaften:[{name, spieler}]}], geaendert, von}
 const LOG_TTL = 90 * 24 * 3600;
 const AUDIT_TTL = 365 * 24 * 3600;
@@ -84,6 +89,18 @@ export async function handle(request, env, deps = {}) {
     const neu = { ...vorher, ...daten, meldungen: { ...vorher.meldungen, ...daten.meldungen }, stand: new Date().toISOString() };
     await env.TT.put('spieler', await encryptJson(env.PIN_KEY, neu));
     return reply(200, { ok: true });
+  }
+
+  // Kalender-Abo: Kalender-Apps können sich nicht per E-Mail-Code anmelden. Deshalb eigener Pfad
+  // (in Cloudflare Access ausgenommen), geschützt durch ein zufälliges Token. Enthält nur öffentliche Termine.
+  const kal = url.pathname.match(/^\/kalender\/([A-Za-z0-9-]{20,})\.ics$/);
+  if (kal && request.method === 'GET') {
+    const token = await env.TT.get('kalender:token');
+    if (!token || !timingSafeEqual(kal[1], token)) return new Response('nicht gefunden', { status: 404 });
+    const d = (await env.TT.get('spiele', 'json')) || { spiele: [], lokale: {} };
+    const team = url.searchParams.get('team');
+    const auswahl = team ? d.spiele.filter((s) => s.heim === team || s.gast === team) : d.spiele;
+    return new Response(ics(auswahl, d.lokale), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'max-age=3600' } });
   }
 
   if (url.pathname === '/' && request.method === 'GET') {
@@ -160,6 +177,20 @@ export async function handle(request, env, deps = {}) {
     return reply(405, { error: 'nicht erlaubt' });
   }
 
+  if (url.pathname === '/api/spiele' && request.method === 'GET') {
+    // Öffentliche Spieldaten: alle Angemeldeten sehen alles.
+    const d = await env.TT.get('spiele', 'json');
+    let token = await env.TT.get('kalender:token');
+    if (!token) { token = crypto.randomUUID(); await env.TT.put('kalender:token', token); }
+    return reply(200, { ...(d || { spiele: [], gruppen: {}, lokale: {}, bilanzen: [] }), kalender: `${url.origin}/kalender/${token}.ics`, darfAbrufen: isAdmin });
+  }
+
+  if (url.pathname === '/api/abruf' && request.method === 'POST') {
+    if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+    if (request.headers.get('origin') !== url.origin) return reply(403, { error: 'ungültige Herkunft' });
+    try { return reply(200, await (deps.abrufen || abrufen)(env)); } catch (e) { return reply(502, { error: e.message }); }
+  }
+
   if (url.pathname === '/api/stammdaten') {
     if (!isAdmin) return reply(403, { error: 'nur für Admin' });
     if (request.method === 'GET') return reply(200, { ...stamm, bekannteTeams: await alleTeams() });
@@ -190,4 +221,9 @@ export async function handle(request, env, deps = {}) {
   return reply(404, { error: 'nicht gefunden' });
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+export default {
+  fetch: (request, env) => handle(request, env),
+  // Cron (wrangler.toml): erster Lauf holt alles, weitere Läufe holen nur noch fehlende Spielberichte nach.
+  scheduled: (event, env, ctx) => ctx.waitUntil(abrufen(env, { nurNachholen: event.cron !== '10 3 * * *' })
+    .then((r) => console.log('Abruf', JSON.stringify(r)), (e) => console.error('Abruf fehlgeschlagen', e.message))),
+};

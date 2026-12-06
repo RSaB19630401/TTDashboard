@@ -55,13 +55,26 @@ th{font:600 13px Roboto,system-ui,sans-serif;color:#fff;background:var(--blau);p
 .werkzeug input.pos{width:4.5em}.team{background:var(--card);border-radius:18px;padding:10px 14px;margin:12px 0;border:1px solid var(--line)}.team h3{margin:0 0 4px;font-size:16px}
 .zeile{display:grid;grid-template-columns:3em 3.6em 1fr auto;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)}.zeile:last-child{border-bottom:0}
 .zeile .p{color:var(--muted)}.zeile.neu{background:color-mix(in srgb,var(--accent) 12%,transparent)}.verm{font-size:12px;color:var(--muted)}
+.filter{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.filter select{margin-top:0;width:auto}
+.umschalter{display:flex;gap:0}.umschalter button{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;border:2px solid var(--blau);background:#fff;color:var(--blau)}
+.umschalter button:first-child{border-radius:5px 0 0 5px}.umschalter button:last-child{border-radius:0 5px 5px 0}.umschalter button[aria-pressed=true]{background:var(--blau);color:#fff}
+.erg{float:right;font:600 20px Roboto,system-ui,sans-serif;color:var(--fg)}.erg.sieg{color:#2e7d32}.erg.nied{color:#c62828}
+.links{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:14px}.marke-v{font-size:12px;color:#b26a00}
+details.bericht{margin-top:8px}details.bericht summary{cursor:pointer;color:var(--blau);font-weight:600}
+.bericht table{font-size:13px;margin-top:6px}.bericht td small{color:var(--muted)}
+tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparent)}
+.scroll{overflow-x:auto;border-radius:18px}.scroll table{min-width:100%}td.rang{white-space:nowrap}
+.abo{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 16px;margin:12px 0;font-size:14px}
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
 @media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
 <header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div></div>
-<nav id="tabs"><button data-tab="liste" aria-pressed="true">Spielcodes</button><button data-tab="qttr" aria-pressed="false">Q-TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
-<select id="team" aria-label="Mannschaft"></select></div></header>
-<main id="liste"></main>
+<nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">Q-TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
+<select id="team" aria-label="Mannschaft" hidden></select></div></header>
+<main id="spiele"></main>
+<main id="tabellen" hidden></main>
+<main id="bilanzen" hidden></main>
+<main id="liste" hidden></main>
 <main id="stammdaten" hidden></main>
 <main id="qttr" hidden></main>
 <main id="meldung" hidden></main>
@@ -142,13 +155,15 @@ function zeigeStamm() {
   };
   wurzel.append(speichern, hinweis);
 }
-const BEREICHE = ['liste', 'stammdaten', 'qttr', 'meldung'];
+const BEREICHE = ['spiele', 'tabellen', 'bilanzen', 'liste', 'stammdaten', 'qttr', 'meldung'];
 const geladen = {};
 async function tab(name) {
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed', b.dataset.tab === name);
   for (const id of BEREICHE) document.getElementById(id).hidden = id !== name;
   document.getElementById('team').hidden = name !== 'liste';
   if (name === 'stammdaten') { if (!stamm) stamm = await fetch('/api/stammdaten').then(r => r.json()); zeigeStamm(); }
+  if (['spiele', 'tabellen', 'bilanzen'].includes(name)) { await ladeSpiele(); ({ spiele: zeigeSpiele, tabellen: zeigeTabellen, bilanzen: zeigeBilanzen })[name](); }
+  if (name === 'bilanzen' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeBilanzen(); }
   if (name === 'qttr' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeQttr(); }
   if (name === 'meldung' && !geladen.meldung) { await ladeMeldung('vorrunde'); }
 }
@@ -311,6 +326,133 @@ function zeigeMeldung() {
   }
 }
 
+// ---- Spiele, Tabellen, Bilanzen (öffentliche click-TT-Daten) ----
+const S = { daten: null, team: '', ansicht: 'kommend' };
+async function ladeSpiele() { if (!S.daten) S.daten = await fetch('/api/spiele').then(r => r.json()); }
+const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const tagText = (iso) => { const d = new Date(iso + 'T12:00:00'); return WT[d.getDay()] + ' ' + iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4); };
+const istWir = (t) => t === 'TV Brühl' || (t || '').indexOf('TV Brühl ') === 0;
+const unsereTeams = () => [...new Set(S.daten.spiele.flatMap(s => [s.heim, s.gast]).filter(istWir))].sort();
+const lokalVon = (s) => S.daten.lokale[s.ortClub + ':' + (s.ortNr || '1')];
+const pad = (n) => String(n).padStart(2, '0');
+function gKal(s, l) {
+  const [h, m] = s.zeit.split(':').map(Number); const d = s.datum.split('-').join('');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: s.heim + ' – ' + s.gast, dates: d + 'T' + pad(h) + pad(m) + '00/' + d + 'T' + pad(Math.min(h + 3, 23)) + pad(m) + '00', ctz: 'Europe/Berlin', details: s.liga || '' });
+  if (l) q.set('location', l.name + ', ' + l.adresse);
+  return 'https://calendar.google.com/calendar/render?' + q;
+}
+const extLink = (href, text) => el('a', { href, target: '_blank', rel: 'noopener', text });
+function kopieren(textWert, knopf) {
+  navigator.clipboard.writeText(textWert).then(() => { const alt = knopf.textContent; knopf.textContent = 'kopiert ✓'; setTimeout(() => { knopf.textContent = alt; }, 1500); }, () => { knopf.textContent = 'Kopieren nicht möglich'; });
+}
+function standText() { return S.daten.stand ? 'Stand ' + new Date(S.daten.stand).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ' aus click-TT.' : 'Noch kein Abruf aus click-TT erfolgt.'; }
+function abrufKnopf(wurzel, danach) {
+  if (!S.daten.darfAbrufen) return;
+  const b = el('button', { class: 'klein', text: 'jetzt aus click-TT aktualisieren' });
+  const st = el('span', { class: 'meta' });
+  b.onclick = async () => {
+    b.disabled = true; st.textContent = ' Abruf läuft, das dauert etwa eine Minute …';
+    const r = await fetch('/api/abruf', { method: 'POST' }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) { st.textContent = ' Fehler: ' + (j.error || r.status); b.disabled = false; return; }
+    st.textContent = ' ' + j.spiele + ' Spiele, ' + j.berichte + ' Berichte' + (j.offen ? ', ' + j.offen + ' Berichte folgen beim nächsten Lauf' : '') + '.';
+    S.daten = null; await ladeSpiele(); danach();
+  };
+  wurzel.append(el('div', { class: 'filter' }, b, st));
+}
+function teamFilter(wurzel, danach) {
+  const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...unsereTeams().map(t => new Option(t, t)));
+  sel.value = S.team; sel.onchange = () => { S.team = sel.value; danach(); };
+  return sel;
+}
+function zeigeSpiele() {
+  const wurzel = document.getElementById('spiele'); wurzel.replaceChildren();
+  if (!S.daten.spiele.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Spieldaten. Sie kommen mit dem nächsten nächtlichen Abruf aus click-TT.' })); abrufKnopf(wurzel, zeigeSpiele); return; }
+  const umsch = el('div', { class: 'umschalter' });
+  for (const [k, t] of [['kommend', 'Kommende Spiele'], ['ergebnisse', 'Ergebnisse']]) {
+    const b = el('button', { 'aria-pressed': String(S.ansicht === k), text: t }); b.onclick = () => { S.ansicht = k; zeigeSpiele(); }; umsch.append(b);
+  }
+  wurzel.append(el('div', { class: 'filter' }, umsch, teamFilter(wurzel, zeigeSpiele)), el('p', { class: 'meta', text: standText() }));
+  const heuteIso = new Date().toISOString().slice(0, 10);
+  let liste = S.daten.spiele.filter(s => !S.team || s.heim === S.team || s.gast === S.team);
+  liste = S.ansicht === 'kommend' ? liste.filter(s => !s.ergebnis && s.datum >= heuteIso) : liste.filter(s => s.ergebnis).reverse();
+  if (S.ansicht === 'kommend') {
+    const abo = S.daten.kalender + (S.team ? '?team=' + encodeURIComponent(S.team) : '');
+    const k = el('button', { class: 'klein', text: 'Abo-Adresse kopieren' }); k.onclick = () => kopieren(abo, k);
+    wurzel.append(el('div', { class: 'abo' }, el('div', { text: 'Kalender abonnieren' + (S.team ? ' (' + S.team + ')' : ' (alle Mannschaften)') + ': Adresse kopieren und in Google Kalender unter „Weitere Kalender → Per URL“ bzw. am iPhone unter „Kalender-Abo hinzufügen“ einfügen. Verlegungen werden automatisch übernommen.' }), el('div', { class: 'links' }, k, extLink(abo.replace(/^https:/, 'webcal:'), 'direkt abonnieren'))));
+  }
+  for (const s of liste) wurzel.append(spielKarte(s));
+  if (!liste.length) wurzel.append(el('p', { class: 'meta', text: S.ansicht === 'kommend' ? 'Keine anstehenden Spiele.' : 'Noch keine Ergebnisse.' }));
+  abrufKnopf(wurzel, zeigeSpiele);
+}
+function spielKarte(s) {
+  const karte = el('section', { class: 'spiel' });
+  const kopf = el('div', { class: 'meta', text: tagText(s.datum) + ', ' + s.zeit + ' Uhr · ' + (s.liga || '') });
+  if (s.verlegt) kopf.append(el('span', { class: 'marke-v', text: ' · verlegt' + (s.ursprung ? ' (ursprünglich ' + s.ursprung + ')' : '') }));
+  const paar = el('div', { text: s.heim + ' – ' + s.gast });
+  if (s.ergebnis) {
+    const [h, g] = s.ergebnis.split(':').map(Number); const wir = istWir(s.heim) ? h - g : g - h;
+    paar.prepend(el('span', { class: 'erg ' + (wir > 0 ? 'sieg' : wir < 0 ? 'nied' : ''), text: s.ergebnis }));
+  }
+  karte.append(kopf, paar);
+  if (s.nichtAngetreten) karte.append(el('div', { class: 'meta', text: 'Mannschaft nicht angetreten' }));
+  const l = lokalVon(s);
+  if (!s.ergebnis) {
+    const links = el('div', { class: 'links' });
+    if (l) { links.append(el('span', { class: 'meta', text: l.name + ', ' + l.adresse }), extLink('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(l.name + ', ' + l.adresse), 'Karte')); }
+    links.append(extLink(gKal(s, l), 'in Google Kalender'));
+    karte.append(links);
+  }
+  if (s.bericht) {
+    const d = el('details', { class: 'bericht' }, el('summary', { text: 'Spielbericht' }));
+    const html = el('button', { class: 'klein', text: 'HTML für die Vereinsseite kopieren' }); html.onclick = () => kopieren(s.bericht.html, html);
+    const txt = el('button', { class: 'klein', text: 'Text kopieren' }); txt.onclick = () => kopieren(s.bericht.text, txt);
+    d.append(el('p', { text: s.bericht.text }));
+    if (s.einzel && s.einzel.length) {
+      const t = el('table'); t.append(el('thead', {}, el('tr', {}, el('th', { text: '' }), el('th', { text: s.heim }), el('th', { text: s.gast }), el('th', { text: 'Sätze' }))));
+      const tb = el('tbody');
+      for (const e of s.einzel) tb.append(el('tr', {}, el('td', { text: e.paarung }), el('td', { text: e.heim.map(p => p.name).join(' / ') }), el('td', { text: e.gast.map(p => p.name).join(' / ') }), el('td', {}, document.createTextNode((e.saetzeStand || '') + ' '), el('small', { text: e.saetze.join(', ') }))));
+      t.append(tb); d.append(el('div', { class: 'scroll' }, t));
+    }
+    d.append(el('div', { class: 'links' }, txt, html));
+    karte.append(d);
+  }
+  return karte;
+}
+function zeigeTabellen() {
+  const wurzel = document.getElementById('tabellen'); wurzel.replaceChildren();
+  wurzel.append(el('p', { class: 'meta', text: standText() }));
+  const gruppen = Object.values(S.daten.gruppen || {}).filter(g => g.tabelle && g.tabelle.length);
+  if (!gruppen.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Tabellen vorhanden.' })); return; }
+  for (const g of gruppen) {
+    const box = el('section', { class: 'team' }, el('h3', { text: g.teams.join(', ') + ' · ' + (g.liga || '') }));
+    const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Pl.', 'Mannschaft', 'Sp.', 'S', 'U', 'N', 'Spiele', 'Punkte'].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
+    const tb = el('tbody');
+    for (const z of g.tabelle) {
+      const pfeil = { aufstieg: ' ▲', 'relegation-auf': ' △', abstieg: ' ▼', 'relegation-ab': ' ▽' }[z.tendenz] || '';
+      tb.append(el('tr', { class: istWir(z.mannschaft) ? 'wir' : '' }, el('td', { class: 'rang', text: String(z.rang ?? '') + pfeil }), el('td', { text: z.mannschaft }), ...[z.begegnungen, z.s, z.u, z.n, z.spiele, z.punkte].map(v => el('td', { class: 'zahl', text: String(v) }))));
+    }
+    t.append(tb); box.append(el('div', { class: 'scroll' }, t)); wurzel.append(box);
+  }
+  wurzel.append(el('p', { class: 'meta', text: '▲ Aufstieg, △ Relegation, ▼ Abstieg (laut click-TT).' }));
+}
+function zeigeBilanzen() {
+  const wurzel = document.getElementById('bilanzen'); wurzel.replaceChildren();
+  const liste = S.daten.bilanzen || [];
+  wurzel.append(el('p', { class: 'meta', text: standText() + ' Berechnet aus den Spielberichten unserer Begegnungen (Punktspiele und Pokal).' }));
+  if (!liste.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Bilanzen vorhanden.' })); return; }
+  const sel = teamFilter(wurzel, zeigeBilanzen); wurzel.append(el('div', { class: 'filter' }, sel));
+  const qttr = new Map(((geladen.qttr || {}).spieler || []).map(s => [s.name, s]));
+  const stichtag = ((geladen.qttr || {}).stichtage || [])[0];
+  const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Name', 'Pos.', 'Einzel', 'Doppel', 'Sätze', 'Q-TTR'].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
+  const tb = el('tbody');
+  for (const b of liste.filter(b => !S.team || b.mannschaften.includes(S.team))) {
+    const q = qttr.get(b.name); const w = q && stichtag ? q.werte[stichtag] : null;
+    tb.append(el('tr', {}, el('td', {}, document.createTextNode(b.name), el('div', { class: 'verm', text: b.mannschaften.join(', ') })), el('td', { class: 'verm', text: b.positionen.join(', ') }),
+      el('td', { class: 'zahl', text: b.einzel.s + ':' + b.einzel.n }), el('td', { class: 'zahl', text: b.doppel.s + ':' + b.doppel.n }), el('td', { class: 'zahl', text: b.saetze.s + ':' + b.saetze.n }), el('td', { class: 'zahl', text: wertText(w) })));
+  }
+  t.append(tb); wurzel.append(el('div', { class: 'scroll' }, t));
+}
+
 (async () => {
   const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
@@ -324,5 +466,6 @@ function zeigeMeldung() {
   const sel = document.getElementById('team');
   for (const t of Object.keys(daten).sort()) sel.append(new Option(t, t));
   sel.onchange = zeige; zeige();
+  tab('spiele');
 })();
 </script></body></html>`;

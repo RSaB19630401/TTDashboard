@@ -1,0 +1,121 @@
+// Tests mit nachgebauten Ausschnitten der öffentlichen click-TT-Seiten (Namen sind Platzhalter).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseVereinsspielplan, parseGruppe, parseBericht, parseSpiellokale } from '../src/clicktt.js';
+import { bilanzen, spielbericht, ics, googleKalenderLink } from '../src/spiele.js';
+import { VEREINSPLAN, GRUPPE, BERICHT, zeile, B } from './clicktt-fixtures.mjs';
+
+
+
+test('Vereinsspielplan: Termine, Verlegung, Ergebnis, Bericht-Link, nicht angetreten', () => {
+  const s = parseVereinsspielplan(VEREINSPLAN);
+  assert.equal(s.length, 4);
+  assert.deepEqual([s[0].datum, s[0].zeit, s[0].verlegt, s[0].ortClub, s[0].ortNr, s[0].liga], ['2026-09-17', '19:40', true, '6590', '1', 'E Kr Kl B']);
+  assert.match(s[0].ursprung, /16\.09\.2026/);
+  assert.equal(s[0].gast, 'TV Brühl III');
+  assert.equal(s[1].ergebnis, '10:0');
+  assert.equal(s[1].meeting, '16093688');
+  assert.equal(s[1].championship, 'SK Bz. HD 26/27');
+  assert.equal(s[1].group, '523368');
+  assert.equal(s[1].genehmigt, true);
+  assert.equal(s[1].verlegt, false);
+  assert.equal(s[2].nichtAngetreten, true);
+  assert.equal(s[3].ergebnis, null);
+  assert.equal(s[3].meeting, null);
+});
+
+
+test('Gruppenseite: Liganame, Tabelle mit Tendenz, Spielplan', () => {
+  const g = parseGruppe(GRUPPE);
+  assert.equal(g.liga, 'Erwachsene Kreisliga Staffel 2');
+  assert.equal(g.tabelle.length, 3);
+  assert.deepEqual(g.tabelle[0], { rang: 1, mannschaft: 'TV Brühl', begegnungen: 8, s: 7, u: 1, n: 0, spiele: '60:20', diff: '+40', punkte: '15:1', tendenz: 'aufstieg' });
+  assert.equal(g.tabelle[1].tendenz, 'relegation-auf');
+  assert.equal(g.tabelle[2].tendenz, null);
+  assert.equal(g.spielplan.length, 2);
+  assert.equal(g.spielplan[0].ergebnis, '7:3');
+  assert.equal(g.spielplan[1].datum, '2026-11-26', 'Datum der Vorzeile wird übernommen');
+});
+
+
+test('Spielbericht: Kopf, Doppel/Einzel, Sätze, Fußzeile', () => {
+  const b = parseBericht(BERICHT);
+  assert.equal(b.liga, 'Erwachsene Kreisliga Staffel 2');
+  assert.match(b.titel, /TV Brühl - Gast B II, 18\.09\.2026, 20:30 Uhr/);
+  assert.equal(b.spiele.length, 6, 'Leer- und Summenzeile werden ignoriert');
+  const d1 = b.spiele[0];
+  assert.equal(d1.doppel, true);
+  assert.deepEqual(d1.heim.map((p) => p.name), ['Muster, Anna', 'Beispiel, Ben']);
+  assert.equal(d1.heim[0].person, '1');
+  assert.equal(d1.heim[0].club, '6817');
+  assert.deepEqual(d1.saetze, ['11:7', '11:7', '11:8']);
+  assert.equal(d1.sieger, 'heim');
+  assert.equal(b.spiele[3].saetzeStand, '3:2');
+  assert.equal(b.beginn, '20:30 Uhr');
+  assert.equal(b.ende, '22:15 Uhr');
+  assert.equal(b.bemerkungen, null);
+  assert.equal(b.genehmigt, true);
+});
+
+test('Spielbericht kampflos: „nicht anwesend“ ohne Sieger', () => {
+  const html = `<table class="result-set"><tr><th></th><th>TV Brühl II</th><th>Gast C</th><th>1. Satz</th><th>2. Satz</th><th>3. Satz</th><th>4. Satz</th><th>5. Satz</th><th>Sätze</th><th>Spiele</th></tr>
+${zeile('3-3', B(5, 'Jung, Jan'), ' nicht anwesend ', [], '&nbsp;', '&nbsp;')}</table><p>Spielbericht noch nicht genehmigt.</p>`;
+  const b = parseBericht(html);
+  assert.equal(b.spiele[0].gast[0].name, 'nicht anwesend');
+  assert.equal(b.spiele[0].sieger, null);
+  assert.equal(b.genehmigt, false);
+});
+
+test('Spiellokale der Vereinsseite', () => {
+  const html = `<h2>Kontaktadresse</h2><p>X<br/> X, 68782 Brühl</p><h2>Spiellokal 1</h2>
+<p>TV Halle<br/>
+Wiesenplätz 2, 68782 Brühl<br/>
+<a href="https://example.org/" target="_blank">https://example.org/</a><br />
+<a href="https://www.google.com/maps/dir/?api=1&amp;destination=x" target="_blank">Routenplaner</a><br />
+</p><h2>Spiellokal 2</h2><p>Schulhalle<br/>Schulstr. 1, 68782 Brühl<br/></p>`;
+  assert.deepEqual(parseSpiellokale(html), {
+    1: { name: 'TV Halle', adresse: 'Wiesenplätz 2, 68782 Brühl' },
+    2: { name: 'Schulhalle', adresse: 'Schulstr. 1, 68782 Brühl' },
+  });
+});
+
+test('Bilanzen nur für eigene Spieler, Doppel getrennt', () => {
+  const spiel = parseVereinsspielplan(VEREINSPLAN)[1];
+  const liste = bilanzen([{ spiel, bericht: parseBericht(BERICHT) }]);
+  const anna = liste.find((s) => s.name === 'Muster, Anna');
+  assert.deepEqual([anna.einzel, anna.doppel], [{ s: 2, n: 0 }, { s: 1, n: 0 }]);
+  assert.deepEqual(anna.positionen, ['1']);
+  const tom = liste.find((s) => s.name === 'Test, Tom');
+  assert.deepEqual([tom.einzel, tom.doppel], [{ s: 0, n: 1 }, { s: 0, n: 1 }]);
+  assert.ok(!liste.some((s) => s.name.startsWith('Gegner')));
+});
+
+test('Automatischer Spielbericht mit HTML ohne Skript-Einschleusung', () => {
+  const spiel = { ...parseVereinsspielplan(VEREINSPLAN)[1], ergebnis: '4:2', gast: 'Gast <b>B</b> II' };
+  const r = spielbericht(spiel, parseBericht(BERICHT));
+  assert.match(r.text, /^TV Brühl gewinnt zu Hause 4:2 gegen Gast <b>B<\/b> II\./);
+  assert.match(r.text, /Doppeln ging es mit 1:1/);
+  assert.match(r.text, /Ungeschlagen blieb Anna Muster \(2:0\)/);
+  assert.match(r.text, /fünften Satz gewann Ben Beispiel gegen Gert Gegner/);
+  assert.ok(!r.html.includes('<b>B</b>'));
+  assert.ok(r.html.includes('Gast &lt;b&gt;B&lt;/b&gt; II'));
+});
+
+test('Kalender: gültiges ICS mit Ort und Zeitzone', () => {
+  const spiele = parseVereinsspielplan(VEREINSPLAN);
+  const k = ics(spiele, { '6817:1': { name: 'TV Halle', adresse: 'Wiesenplätz 2, 68782 Brühl' } }, new Date('2026-12-06T10:00:00Z'));
+  assert.match(k, /^BEGIN:VCALENDAR\r\n/);
+  assert.equal((k.match(/BEGIN:VEVENT/g) || []).length, 4);
+  assert.match(k, /DTSTART;TZID=Europe\/Berlin:20260918T203000/);
+  assert.match(k, /LOCATION:TV Halle\\, Wiesenplätz 2\\, 68782 Brühl/);
+  assert.match(k, /UID:16093688@ttdashboard/);
+  assert.ok(k.split('\r\n').every((z) => z.length <= 75));
+  const g = new URL(googleKalenderLink(spiele[3], { name: 'TV Halle', adresse: 'Wiesenplätz 2, 68782 Brühl' }));
+  assert.equal(g.searchParams.get('dates'), '20261211T200000/20261211T230000');
+});
+
+test('Spielbericht bei nicht angetretener Mannschaft ohne Einzelauswertung', () => {
+  const spiel = parseVereinsspielplan(VEREINSPLAN)[2];
+  const r = spielbericht(spiel, parseBericht(BERICHT));
+  assert.equal(r.text, 'TV Brühl II gewinnt zu Hause kampflos 10:0 gegen Gast C, weil eine Mannschaft nicht angetreten ist.');
+});
