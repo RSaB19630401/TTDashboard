@@ -401,8 +401,8 @@ async function aktualisieren() {
       const r = await fetch('/api/abruf' + (lauf ? '?nachholen=1' : ''), { method: 'POST' });
       j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || r.status);
-      if (j.uebersprungen || !j.offen) break;
-      st.textContent = 'Spielberichte werden nachgeladen, noch ' + j.offen + ' …';
+      if (j.uebersprungen || (!j.offen && !j.kiOffen)) break;
+      st.textContent = j.offen ? 'Spielberichte werden nachgeladen, noch ' + j.offen + ' …' : 'Claude schreibt Spielberichte, noch ' + j.kiOffen + ' …';
     }
     S.daten = null; await ladeSpiele();
     st.textContent = 'Aktualisiert: ' + S.daten.spiele.length + ' Spiele, ' + S.daten.spiele.filter(s => s.bericht).length + ' Spielberichte' + ((S.daten.offeneBerichte || []).length ? ', ' + S.daten.offeneBerichte.length + ' folgen heute Nacht' : '') + '.';
@@ -469,7 +469,7 @@ function spielKarte(s) {
     if (s.bericht.prosa) {
       const ph = el('button', { class: 'klein', text: 'HTML kopieren' }); ph.onclick = () => kopieren(s.bericht.prosa.html, ph);
       const pt = el('button', { class: 'klein', text: 'Text kopieren' }); pt.onclick = () => kopieren(s.bericht.prosa.text, pt);
-      const sec = el('div', { class: 'erzaehlung' }, el('h4', { text: 'Erzählender Bericht' }), el('p', { class: 'titel', text: s.bericht.prosa.ueberschrift }));
+      const sec = el('div', { class: 'erzaehlung' }, el('h4', { text: s.bericht.prosa.quelle === 'claude' ? 'Erzählender Bericht (von Claude formuliert)' : 'Erzählender Bericht' }), el('p', { class: 'titel', text: s.bericht.prosa.ueberschrift }));
       for (const a of s.bericht.prosa.text.split(String.fromCharCode(10, 10)).slice(1)) sec.append(el('p', { text: a }));
       sec.append(el('div', { class: 'links' }, pt, ph));
       d.append(sec);

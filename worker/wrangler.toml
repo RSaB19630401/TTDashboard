@@ -11,7 +11,7 @@ id = "ff9c39234478413fa7e8eae87119d756"
 ACCESS_TEAM_DOMAIN = "rs-group-2026.cloudflareaccess.com"
 ACCESS_AUD = "edfcc9d4f3d3ad34a77a99f14b59ca02ce32f14978956fd18f6570e8e0a32dbb"
 
-# Secrets (nie ins Repo): wrangler secret put PIN_KEY / UPLOAD_TOKEN
+# Secrets (nie ins Repo): wrangler secret put PIN_KEY / UPLOAD_TOKEN / ANTHROPIC_API_KEY (KI-Spielberichte, optional)
 
 # Täglicher Abruf der öffentlichen click-TT-Seiten (UTC): 03:10 alles, 03:40 und 04:10 nur fehlende Spielberichte.
 [triggers]

@@ -5,7 +5,7 @@ const istUnser = (team) => /^TV Brühl\b/.test(team || '');
 export const unsereSeite = (s) => (istUnser(s.heim) ? 'heim' : istUnser(s.gast) ? 'gast' : null);
 const nameKurz = (n) => { const [nach, vor] = String(n).split(',').map((x) => x.trim()); return vor ? `${vor} ${nach}` : nach; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const datumLang = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}`; };
+export const datumLang = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}`; };
 
 // Anzeigename unserer Mannschaft wie bei den Spielcodes: Altersklasse aus dem Liganamen + Nummer.
 // "Erwachsene Kreisliga" + "TV Brühl II" -> "Erwachsene II"; "Jungen 15 Verbandsliga" + "TV Brühl" -> "Jugend 15"
@@ -54,7 +54,7 @@ export function bilanzen(berichte) {
 }
 
 // Automatischer Spielbericht als Text und als HTML zum Einbetten in die Vereinsseite.
-export function spielbericht(spiel, bericht) {
+export function spielbericht(spiel, bericht, kiProsa = null) {
   const seite = unsereSeite(spiel);
   const wir = seite === 'gast' ? spiel.gast : spiel.heim;
   const die = seite === 'gast' ? spiel.heim : spiel.gast;
@@ -88,9 +88,9 @@ export function spielbericht(spiel, bericht) {
   const titel = `${spiel.heim} – ${spiel.gast} ${spiel.ergebnis || ''}`.trim();
   const tabelleHtml = sp.length ? `<table class="ttb-bericht"><thead><tr><th></th><th>${esc(spiel.heim)}</th><th>${esc(spiel.gast)}</th><th>Sätze</th></tr></thead><tbody>${sp.map((s) => `<tr><td>${esc(s.paarung)}</td><td>${esc(s.heim.map((p) => nameKurz(p.name)).join(' / '))}</td><td>${esc(s.gast.map((p) => nameKurz(p.name)).join(' / '))}</td><td>${esc(s.saetzeStand || '')} <small>(${esc(s.saetze.join(', '))})</small></td></tr>`).join('')}</tbody></table>` : '';
   const html = `<article class="ttb-spielbericht"><h3>${esc(titel)}</h3><p><small>${esc(spiel.liga || '')} · ${esc(datumLang(spiel.datum))}</small></p>${absaetze.map((a) => `<p>${esc(a)}</p>`).join('')}${tabelleHtml}</article>`;
-  const prosa = erzaehlung(spiel, bericht);
+  const prosa = kiProsa ? { ueberschrift: kiProsa.ueberschrift, absaetze: kiProsa.absaetze, quelle: 'claude' } : erzaehlung(spiel, bericht);
   const prosaHtml = prosa ? `<article class="ttb-spielbericht ttb-erzaehlung"><h3>${esc(prosa.ueberschrift)}</h3><p><small>${esc(spiel.liga || '')} · ${esc(datumLang(spiel.datum))}</small></p>${prosa.absaetze.map((a) => `<p>${esc(a)}</p>`).join('')}</article>` : null;
-  return { titel, text: absaetze.join(' '), html, prosa: prosa ? { ueberschrift: prosa.ueberschrift, text: [prosa.ueberschrift, ...prosa.absaetze].join('\n\n'), html: prosaHtml } : null };
+  return { titel, text: absaetze.join(' '), html, prosa: prosa ? { quelle: prosa.quelle || 'regel', ueberschrift: prosa.ueberschrift, text: [prosa.ueberschrift, ...prosa.absaetze].join('\n\n'), html: prosaHtml } : null };
 }
 
 // Erzählender Spielbericht. Stützt sich nur auf die Daten des Spielberichts (Reihenfolge, Sätze, Zwischenstände)

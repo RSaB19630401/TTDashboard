@@ -3,17 +3,19 @@
 import { BASIS, VEREIN, parseVereinsspielplan, parseGruppe, parseBericht, parseSpiellokale } from './clicktt.js';
 import { RANGLISTE, parseRangliste } from './mytt.js';
 import { bilanzen, spielbericht, unsereSeite, mannschaftsName } from './spiele.js';
+import { kiBerichte } from './ki.js';
 
 export const USER_AGENT = 'TTDashboard TV Bruehl 1912 (Vereinsdashboard, 1 Abruf pro Tag)';
 const MAX_ABRUFE = 40; // unter der Grenze von 50 Unteranfragen je Worker-Aufruf
 const LOKAL_TTL = 30 * 24 * 3600;
+const KI_MAX = 10; // KI-Berichte je Lauf
 
 export function saisonZeitraum(jetzt = new Date()) {
   const j = jetzt.getUTCMonth() >= 6 ? jetzt.getUTCFullYear() : jetzt.getUTCFullYear() - 1;
   return { saison: `${j}/${String(j + 1).slice(2)}`, von: `01.07.${j}`, bis: `30.06.${j + 1}` };
 }
 
-export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Date(), nurNachholen = false } = {}) {
+export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Date(), nurNachholen = false, ki } = {}) {
   let abrufe = 0;
   const log = [];
   const hole = async (pfad) => {
@@ -26,7 +28,7 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
   const alt = (await env.TT.get('spiele', 'json')) || null;
   const offen = alt?.offeneBerichte || [];
   // Nachhol-Läufe (zweiter/dritter Cron) tun nichts, wenn keine Berichte mehr fehlen.
-  if (nurNachholen && !offen.length && !alt?.lokaleFehlen) return { uebersprungen: true };
+  if (nurNachholen && !offen.length && !alt?.lokaleFehlen && !alt?.kiOffen) return { uebersprungen: true };
 
   const { saison, von, bis } = saisonZeitraum(jetzt);
   let spiele = alt?.spiele || [];
@@ -97,15 +99,23 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
     x.team = mannschaftsName(x.liga, unsereSeite(x) === 'gast' ? x.gast : x.heim);
   }
   for (const g of Object.values(gruppen)) g.team = mannschaftsName(g.liga, g.teams?.[0]);
+  // Erzählende Berichte von Claude (nach dem Setzen von liga/team, damit der Prompt die Anzeigenamen kennt).
+  // Budget: höchstens 10 je Lauf und unter der Grenze von 50 Unteranfragen je Worker-Aufruf.
+  const kiBudget = Math.min(KI_MAX, 48 - abrufe);
+  const kiOpt = { budget: kiBudget, jetzt };
+  if (ki !== undefined) kiOpt.client = ki;
+  const kiErg = await kiBerichte(env, berichte, kiOpt);
+  abrufe += kiErg.aufrufe;
+  log.push(...kiErg.hinweise);
   const nachMeeting = new Map(berichte.map((b) => [b.spiel.meeting, b.bericht]));
   const ergebnis = {
     saison, stand: jetzt.toISOString(), abrufe, hinweise: log,
     spiele: spiele.map((s) => {
       const b = nachMeeting.get(s.meeting);
-      return b ? { ...s, liga: gruppen[s.group]?.liga || s.liga, bericht: spielbericht(s, b), einzel: b.spiele } : { ...s, liga: gruppen[s.group]?.liga || s.liga };
+      return b ? { ...s, liga: gruppen[s.group]?.liga || s.liga, bericht: spielbericht(s, b, kiErg.texte.get(s.meeting)), einzel: b.spiele } : { ...s, liga: gruppen[s.group]?.liga || s.liga };
     }),
-    gruppen, lokale, bilanzen: bilanzen(berichte), offeneBerichte: fehlend, lokaleFehlen, qttrAktuell,
+    gruppen, lokale, bilanzen: bilanzen(berichte), offeneBerichte: fehlend, lokaleFehlen, qttrAktuell, kiOffen: kiErg.abbruch ? 0 : kiErg.offen,
   };
   await env.TT.put('spiele', JSON.stringify(ergebnis));
-  return { abrufe, spiele: spiele.length, berichte: berichte.length, offen: fehlend.length, lokaleFehlen, hinweise: log };
+  return { abrufe, spiele: spiele.length, berichte: berichte.length, offen: fehlend.length, lokaleFehlen, kiTexte: kiErg.texte.size, kiOffen: kiErg.offen, hinweise: log };
 }
