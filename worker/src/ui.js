@@ -22,7 +22,10 @@ export const HTML = `<!doctype html>
 :root{--blau:#344A98;--blau-hell:#4E6FE5;--bg:#fff;--flaeche:#fff;--fg:#333;--muted:#666;--line:#e4e6ee;--accent:#344A98;--card:#fff;--kopf:#fff;--auf-blau:#fff}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:16px/1.45 "Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:10px 16px 0;position:sticky;top:0;z-index:5;background:var(--kopf);box-shadow:0 0 38px rgba(0,0,0,.1)}
-.marke{display:flex;align-items:center;gap:12px;max-width:900px;margin:auto}.marke svg{width:56px;height:auto;flex:none}
+.marke{display:flex;align-items:center;gap:12px;max-width:900px;margin:auto}.marke>svg{width:56px;height:auto;flex:none}
+#aktualisieren{margin-left:auto;flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--blau);color:#fff;display:grid;place-items:center;cursor:pointer}
+#aktualisieren:hover{background:var(--blau-hell)}#aktualisieren:disabled{opacity:.7}#aktualisieren.dreht svg{animation:dreh 1s linear infinite}
+@keyframes dreh{to{transform:rotate(360deg)}}#abrufstatus{max-width:900px;margin:4px auto 0}
 h1{font:600 18px/1.2 Roboto,"Open Sans",system-ui,sans-serif;margin:0;color:var(--accent)}
 h3,.team h3,.stamm h3{font-family:Roboto,"Open Sans",system-ui,sans-serif;font-weight:600;color:var(--accent)}
 main{padding:12px 16px 32px;max-width:900px;width:100%;margin:0 auto}
@@ -71,7 +74,8 @@ tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparen
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
 @media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
-<header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div></div>
+<header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div><button id="aktualisieren" type="button" title="Aus click-TT aktualisieren" aria-label="Aus click-TT aktualisieren" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button></div>
+<div id="abrufstatus" class="meta" hidden></div>
 <nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">Q-TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
 <select id="team" aria-label="Mannschaft" hidden></select></div></header>
 <main id="spiele"></main>
@@ -351,18 +355,26 @@ function kopieren(textWert, knopf) {
   navigator.clipboard.writeText(textWert).then(() => { const alt = knopf.textContent; knopf.textContent = 'kopiert ✓'; setTimeout(() => { knopf.textContent = alt; }, 1500); }, () => { knopf.textContent = 'Kopieren nicht möglich'; });
 }
 function standText() { return S.daten.stand ? 'Stand ' + new Date(S.daten.stand).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ' aus click-TT.' : 'Noch kein Abruf aus click-TT erfolgt.'; }
-function abrufKnopf(wurzel, danach) {
-  if (!S.daten.darfAbrufen) return;
-  const b = el('button', { class: 'klein', text: 'jetzt aus click-TT aktualisieren' });
-  const st = el('span', { class: 'meta' });
-  b.onclick = async () => {
-    b.disabled = true; st.textContent = ' Abruf läuft, das dauert etwa eine Minute …';
-    const r = await fetch('/api/abruf', { method: 'POST' }); const j = await r.json().catch(() => ({}));
-    if (!r.ok) { st.textContent = ' Fehler: ' + (j.error || r.status); b.disabled = false; return; }
-    st.textContent = ' ' + j.spiele + ' Spiele, ' + j.berichte + ' Berichte' + (j.offen ? ', ' + j.offen + ' Berichte folgen beim nächsten Lauf' : '') + '.';
-    S.daten = null; await ladeSpiele(); danach();
-  };
-  wurzel.append(el('div', { class: 'filter' }, b, st));
+// Aktualisieren-Symbol oben rechts (nur Admin). Holt erst alles, dann fehlende Spielberichte nach (höchstens 3 Nachläufe).
+async function aktualisieren() {
+  const b = document.getElementById('aktualisieren'), st = document.getElementById('abrufstatus');
+  b.disabled = true; b.classList.add('dreht'); st.hidden = false; st.className = 'meta'; st.textContent = 'Aktualisiere aus click-TT …';
+  try {
+    let j = null;
+    for (let lauf = 0; lauf < 4; lauf++) {
+      const r = await fetch('/api/abruf' + (lauf ? '?nachholen=1' : ''), { method: 'POST' });
+      j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || r.status);
+      if (j.uebersprungen || !j.offen) break;
+      st.textContent = 'Spielberichte werden nachgeladen, noch ' + j.offen + ' …';
+    }
+    S.daten = null; await ladeSpiele();
+    st.textContent = 'Aktualisiert: ' + S.daten.spiele.length + ' Spiele, ' + S.daten.spiele.filter(s => s.bericht).length + ' Spielberichte' + ((S.daten.offeneBerichte || []).length ? ', ' + S.daten.offeneBerichte.length + ' folgen heute Nacht' : '') + '.';
+    const offen = [...document.querySelectorAll('#tabs button')].find(x => x.getAttribute('aria-pressed') === 'true');
+    if (offen) await tab(offen.dataset.tab);
+  } catch (e) { st.className = 'fehler'; st.textContent = 'Aktualisierung fehlgeschlagen: ' + e.message; }
+  b.disabled = false; b.classList.remove('dreht');
+  setTimeout(() => { st.hidden = true; }, 8000);
 }
 function teamFilter(wurzel, danach) {
   const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...unsereTeams().map(t => new Option(t, t)));
@@ -371,7 +383,7 @@ function teamFilter(wurzel, danach) {
 }
 function zeigeSpiele() {
   const wurzel = document.getElementById('spiele'); wurzel.replaceChildren();
-  if (!S.daten.spiele.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Spieldaten. Sie kommen mit dem nächsten nächtlichen Abruf aus click-TT.' })); abrufKnopf(wurzel, zeigeSpiele); return; }
+  if (!S.daten.spiele.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Spieldaten. Sie kommen mit dem nächsten nächtlichen Abruf aus click-TT.' })); return; }
   const umsch = el('div', { class: 'umschalter' });
   for (const [k, t] of [['kommend', 'Kommende Spiele'], ['ergebnisse', 'Ergebnisse']]) {
     const b = el('button', { 'aria-pressed': String(S.ansicht === k), text: t }); b.onclick = () => { S.ansicht = k; zeigeSpiele(); }; umsch.append(b);
@@ -387,7 +399,6 @@ function zeigeSpiele() {
   }
   for (const s of liste) wurzel.append(spielKarte(s));
   if (!liste.length) wurzel.append(el('p', { class: 'meta', text: S.ansicht === 'kommend' ? 'Keine anstehenden Spiele.' : 'Noch keine Ergebnisse.' }));
-  abrufKnopf(wurzel, zeigeSpiele);
 }
 function spielKarte(s) {
   const karte = el('section', { class: 'spiel' });
@@ -465,6 +476,7 @@ function zeigeBilanzen() {
 (async () => {
   const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
+  if (me.role === 'admin') { const a = document.getElementById('aktualisieren'); a.hidden = false; a.onclick = aktualisieren; }
   document.getElementById('wer').textContent = me.email + (me.role !== 'captain' ? ' · alle Mannschaften' : '');
   for (const b of document.querySelectorAll('#tabs button')) {
     if (b.dataset.tab === 'meldung' && me.role !== 'captain') b.hidden = false;

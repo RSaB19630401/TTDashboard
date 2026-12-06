@@ -189,7 +189,7 @@ export async function handle(request, env, deps = {}) {
   if (url.pathname === '/api/abruf' && request.method === 'POST') {
     if (!isAdmin) return reply(403, { error: 'nur für Admin' });
     if (request.headers.get('origin') !== url.origin) return reply(403, { error: 'ungültige Herkunft' });
-    try { return reply(200, await (deps.abrufen || abrufen)(env)); } catch (e) { return reply(502, { error: e.message }); }
+    try { return reply(200, await (deps.abrufen || abrufen)(env, { nurNachholen: url.searchParams.get('nachholen') === '1' })); } catch (e) { return reply(502, { error: e.message }); }
   }
 
   if (url.pathname === '/api/stammdaten') {
