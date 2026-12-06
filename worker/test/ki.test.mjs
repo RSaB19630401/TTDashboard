@@ -95,3 +95,10 @@ test('Abruf nutzt KI-Text im Spielbericht', async () => {
   const kampflos = d.spiele.find((x) => x.meeting === '16308094');
   assert.equal(kampflos.bericht.prosa.quelle, 'regel');
 });
+
+test('Namen unserer Spieler werden markiert (voller Name und Nachname)', async () => {
+  const { namenMarkieren } = await import('../src/spiele.js');
+  const teile = namenMarkieren('Ida Kalous gewann, danach siegte Kalous gegen Ries. Kalousek nicht.', ['Kalous, Ida']);
+  assert.deepEqual(teile.filter((x) => x.spieler).map((x) => x.t), ['Ida Kalous', 'Kalous']);
+  assert.equal(teile.map((x) => x.t).join(''), 'Ida Kalous gewann, danach siegte Kalous gegen Ries. Kalousek nicht.');
+});

@@ -1,7 +1,7 @@
 // Mobile Oberfläche für Spielcodes und PINs. Daten kommen per /api/pins (nur eigene Mannschaften).
 import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
-import { mannschaftsName, mannschaftsRang } from './spiele.js';
+import { mannschaftsName, mannschaftsRang, namenMarkieren } from './spiele.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
 const LOGIK = `const TOLERANZ = ${JSON.stringify(TOLERANZ)};
@@ -10,7 +10,8 @@ const kopie = ${kopie.toString()};
 ${verschiebe.toString()}
 ${pruefe.toString()}
 ${mannschaftsName.toString()}
-${mannschaftsRang.toString()}`;
+${mannschaftsRang.toString()}
+${namenMarkieren.toString()}`;
 
 export const HTML = `<!doctype html>
 <html lang="de"><head>
@@ -24,7 +25,7 @@ export const HTML = `<!doctype html>
 header{padding:10px 16px 0;position:sticky;top:0;z-index:5;background:var(--kopf);box-shadow:0 0 38px rgba(0,0,0,.1)}
 .marke{display:flex;align-items:center;gap:12px;max-width:900px;margin:auto}.marke>svg{width:56px;height:auto;flex:none}
 #aktualisieren{margin-left:auto;flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--blau);color:#fff;display:grid;place-items:center;cursor:pointer}
-#aktualisieren:hover{background:var(--blau-hell)}#aktualisieren:disabled{opacity:.7}#aktualisieren.dreht svg{animation:dreh 1s linear infinite}
+span.spieler{color:var(--blau);font-weight:600}#aktualisieren:hover{background:var(--blau-hell)}#aktualisieren:disabled{opacity:.7}#aktualisieren.dreht svg{animation:dreh 1s linear infinite}
 @keyframes dreh{to{transform:rotate(360deg)}}#abrufstatus{max-width:900px;margin:4px auto 0}
 h1{font:600 18px/1.2 Roboto,"Open Sans",system-ui,sans-serif;margin:0;color:var(--accent)}
 h3,.team h3,.stamm h3{font-family:Roboto,"Open Sans",system-ui,sans-serif;font-weight:600;color:var(--accent)}
@@ -470,7 +471,9 @@ function spielKarte(s) {
       const ph = el('button', { class: 'klein', text: 'HTML kopieren' }); ph.onclick = () => kopieren(s.bericht.prosa.html, ph);
       const pt = el('button', { class: 'klein', text: 'Text kopieren' }); pt.onclick = () => kopieren(s.bericht.prosa.text, pt);
       const sec = el('div', { class: 'erzaehlung' }, el('h4', { text: s.bericht.prosa.quelle === 'claude' ? 'KI-Bericht' : 'Erzählender Bericht' }), el('p', { class: 'titel', text: s.bericht.prosa.ueberschrift }));
-      for (const a of s.bericht.prosa.text.split(String.fromCharCode(10, 10)).slice(1)) sec.append(el('p', { text: a }));
+      const seite = /^TV Brühl\b/.test(s.heim) ? 'heim' : 'gast';
+      const namen = [...new Set((s.einzel || []).flatMap(e => e[seite].map(p => p.name)))];
+      for (const a of s.bericht.prosa.text.split(String.fromCharCode(10, 10)).slice(1)) sec.append(el('p', {}, ...namenMarkieren(a, namen).map(x => x.spieler ? el('span', { class: 'spieler', text: x.t }) : document.createTextNode(x.t))));
       sec.append(el('div', { class: 'links' }, pt, ph));
       d.append(sec);
     }

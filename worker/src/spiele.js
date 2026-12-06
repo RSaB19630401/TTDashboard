@@ -53,6 +53,35 @@ export function bilanzen(berichte) {
     .sort((x, y) => (y.einzel.s - y.einzel.n) - (x.einzel.s - x.einzel.n) || x.name.localeCompare(y.name));
 }
 
+// Text in Abschnitte zerlegen, Namen unserer Spieler markiert (voller Name, sonst Nachname; längste Treffer zuerst).
+// namen: ['Nachname, Vorname', ...]. Rückgabe: [{ t, spieler }]
+export function namenMarkieren(text, namen) {
+  const such = [];
+  for (const n of namen || []) {
+    const [nach, vor] = String(n).split(',').map((x) => x.trim());
+    if (vor) such.push(vor + ' ' + nach);
+    if (nach) such.push(nach);
+  }
+  const muster = [...new Set(such)].filter((x) => x.length > 2).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!muster.length) return [{ t: text, spieler: false }];
+  const re = new RegExp('(?<![\\p{L}])(' + muster.join('|') + ')(?![\\p{L}])', 'gu');
+  const out = [];
+  let i = 0;
+  for (const m of String(text).matchAll(re)) {
+    if (m.index > i) out.push({ t: text.slice(i, m.index), spieler: false });
+    out.push({ t: m[0], spieler: true });
+    i = m.index + m[0].length;
+  }
+  if (i < text.length) out.push({ t: text.slice(i), spieler: false });
+  return out;
+}
+
+// Namen unserer Spieler aus den Einzelergebnissen eines Spiels.
+export function unsereNamen(spiel, einzel) {
+  const seite = unsereSeite(spiel);
+  return seite ? [...new Set((einzel || []).flatMap((e) => e[seite].map((p) => p.name)))] : [];
+}
+
 // Automatischer Spielbericht als Text und als HTML zum Einbetten in die Vereinsseite.
 export function spielbericht(spiel, bericht, kiProsa = null) {
   const seite = unsereSeite(spiel);
@@ -88,8 +117,9 @@ export function spielbericht(spiel, bericht, kiProsa = null) {
   const titel = `${spiel.heim} – ${spiel.gast} ${spiel.ergebnis || ''}`.trim();
   const tabelleHtml = sp.length ? `<table class="ttb-bericht"><thead><tr><th></th><th>${esc(spiel.heim)}</th><th>${esc(spiel.gast)}</th><th>Sätze</th></tr></thead><tbody>${sp.map((s) => `<tr><td>${esc(s.paarung)}</td><td>${esc(s.heim.map((p) => nameKurz(p.name)).join(' / '))}</td><td>${esc(s.gast.map((p) => nameKurz(p.name)).join(' / '))}</td><td>${esc(s.saetzeStand || '')} <small>(${esc(s.saetze.join(', '))})</small></td></tr>`).join('')}</tbody></table>` : '';
   const html = `<article class="ttb-spielbericht"><h3>${esc(titel)}</h3><p><small>${esc(spiel.liga || '')} · ${esc(datumLang(spiel.datum))}</small></p>${absaetze.map((a) => `<p>${esc(a)}</p>`).join('')}${tabelleHtml}</article>`;
+  const namen = unsereNamen(spiel, bericht?.spiele);
   const prosa = kiProsa ? { ueberschrift: kiProsa.ueberschrift, absaetze: kiProsa.absaetze, quelle: 'claude' } : erzaehlung(spiel, bericht);
-  const prosaHtml = prosa ? `<article class="ttb-spielbericht ttb-erzaehlung"><h3>${esc(prosa.ueberschrift)}</h3><p><small>${esc(spiel.liga || '')} · ${esc(datumLang(spiel.datum))}</small></p>${prosa.absaetze.map((a) => `<p>${esc(a)}</p>`).join('')}</article>` : null;
+  const prosaHtml = prosa ? `<article class="ttb-spielbericht ttb-erzaehlung"><h3>${esc(prosa.ueberschrift)}</h3><p><small>${esc(spiel.liga || '')} · ${esc(datumLang(spiel.datum))}</small></p>${prosa.absaetze.map((a) => `<p>${namenMarkieren(a, namen).map((x) => (x.spieler ? `<span class="ttb-spieler" style="color:#344A98;font-weight:600">${esc(x.t)}</span>` : esc(x.t))).join('')}</p>`).join('')}</article>` : null;
   return { titel, text: absaetze.join(' '), html, prosa: prosa ? { quelle: prosa.quelle || 'regel', ueberschrift: prosa.ueberschrift, text: [prosa.ueberschrift, ...prosa.absaetze].join('\n\n'), html: prosaHtml } : null };
 }
 
