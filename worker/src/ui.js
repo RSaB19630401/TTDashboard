@@ -13,11 +13,10 @@ export const HTML = `<!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TV Brühl Tischtennis</title>
-<meta name="theme-color" content="#344A98">
+<meta name="theme-color" content="#344A98"><meta name="color-scheme" content="light">
 <meta name="robots" content="noindex">
 <style>
 :root{--blau:#344A98;--blau-hell:#4E6FE5;--bg:#fff;--flaeche:#fff;--fg:#333;--muted:#666;--line:#e4e6ee;--accent:#344A98;--card:#fff;--kopf:#fff;--auf-blau:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#10131c;--flaeche:#181c28;--fg:#e8eaf2;--muted:#a6abbd;--line:#2a3042;--accent:#8fa3f2;--card:#1b2030;--kopf:#181c28}}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:16px/1.45 "Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:10px 16px 0;position:sticky;top:0;z-index:5;background:var(--kopf);box-shadow:0 0 38px rgba(0,0,0,.1)}
 .marke{display:flex;align-items:center;gap:12px;max-width:900px;margin:auto}.marke svg{width:56px;height:auto;flex:none}
@@ -28,13 +27,13 @@ main{padding:12px 16px 32px;max-width:900px;width:100%;margin:0 auto}
 footer{border-top:1px solid var(--line);margin-top:auto;padding:12px 16px;color:var(--muted);font-size:13px;text-align:center}
 footer::after{content:"";display:block;height:6px;background:var(--blau);margin:12px -16px -12px}
 .meta{color:var(--muted);font-size:14px}select{font:inherit;padding:7px;margin-top:8px;width:100%;max-width:320px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
-.spiel{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line);color:var(--accent)}
-.spiel .meta,.spiel .wert small{color:var(--accent);opacity:.8}.spiel>div:nth-child(2){font:600 17px/1.3 Roboto,"Open Sans",system-ui,sans-serif}.spiel .wert{color:var(--accent)}
+.spiel{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line)}
+.spiel>div:nth-child(2){font:600 17px/1.3 Roboto,"Open Sans",system-ui,sans-serif;color:var(--fg)}
 .spiel.vorbei{opacity:.55}.werte{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}
 .wert{font-family:ui-monospace,monospace;font-size:18px}.wert small{display:block;font-family:system-ui;font-size:12px;color:var(--muted)}
 button.zeigen{font:500 14px "Open Sans",system-ui,sans-serif;border:0;background:var(--blau);color:#fff;border-radius:5px;padding:4px 12px}
 button.zeigen:hover{background:var(--blau-hell)}
-a{color:var(--accent)}
+a{color:var(--blau);text-decoration:underline}a:hover{color:var(--blau-hell)}
 nav{margin-top:8px;display:flex;gap:4px}
 #tabs{gap:0;margin-top:6px;overflow-x:auto;flex-wrap:nowrap}
 #tabs button{font:600 14px Roboto,"Open Sans",system-ui,sans-serif;padding:10px 9px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);white-space:nowrap}
@@ -42,12 +41,13 @@ nav{margin-top:8px;display:flex;gap:4px}
 .stamm{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line)}
 .stamm h3{margin:0 0 6px;font-size:16px}.person{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
 .person input{font:inherit;font-size:15px;padding:5px;flex:1 1 140px;min-width:0;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
-.klein{font:500 14px "Open Sans",system-ui,sans-serif;padding:5px 12px;border:1px solid var(--accent);border-radius:5px;background:transparent;color:var(--accent)}
+.klein{font:500 14px "Open Sans",system-ui,sans-serif;padding:5px 12px;border:0;border-radius:5px;background:var(--blau);color:#fff}
+.klein:hover{background:var(--blau-hell)}
 .haupt{font:500 16px "Open Sans",system-ui,sans-serif;padding:9px 18px;border:0;border-radius:5px;background:var(--blau);color:#fff;margin-top:8px}
 .haupt:hover{background:var(--blau-hell)}
 #hinweis{margin-top:8px}.fehler{color:#c62828}
-nav.klassen{margin:4px 0 8px;flex-wrap:wrap;gap:6px}nav.klassen button{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
-nav.klassen button[aria-pressed=true]{background:var(--blau);color:#fff;border-color:var(--blau)}
+nav.klassen{margin:4px 0 8px;flex-wrap:wrap;gap:6px}nav.klassen button{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;border:2px solid var(--blau);border-radius:5px;background:var(--blau);color:#fff;opacity:.75}
+nav.klassen button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px #fff inset}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
 table{background:var(--card);border-radius:18px;overflow:hidden;border:1px solid var(--line)}
 th{font:600 13px Roboto,system-ui,sans-serif;color:#fff;background:var(--blau);position:sticky;top:0}td.zahl,th.zahl{text-align:right;font-variant-numeric:tabular-nums}
