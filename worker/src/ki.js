@@ -8,6 +8,7 @@ import { unsereSeite, datumLang } from './spiele.js';
 export const MODELL = 'claude-opus-5-5';
 const PROMPT_VERSION = 1; // erhöhen, wenn sich der Prompt ändert: dann werden alle Texte neu geschrieben
 const PARALLEL = 5;
+const PRUEF_VERSION = 2; // erhöhen, wenn die Prüfung gelockert wird: aufgegebene Berichte werden dann neu versucht
 const MAX_VERSUCHE = 3; // danach für diesen Stand des Berichts nicht mehr versuchen
 
 export const SYSTEM = `Du schreibst Spielberichte für die Tischtennisabteilung des TV Brühl 1912 e.V. (Website und Vereinsdashboard).
@@ -111,7 +112,7 @@ export async function kiBerichte(env, berichte, { client = kiClient(env), budget
     if (alt && alt.hash === hash) { texte.set(spiel.meeting, alt); continue; }
     if (alt) texte.set(spiel.meeting, alt); // veralteten Text zeigen, bis der neue da ist
     const fehl = await env.TT.get(`prosafehler:${spiel.meeting}`, 'json');
-    if (fehl && fehl.hash === hash && fehl.n >= MAX_VERSUCHE) continue; // aufgegeben: regelbasierter Text bleibt
+    if (fehl && fehl.hash === hash && fehl.v === PRUEF_VERSION && fehl.n >= MAX_VERSUCHE) continue; // aufgegeben: regelbasierter Text bleibt
     auftraege.push({ meeting: spiel.meeting, fakten, hash });
   }
   if (!client) return { texte, aufrufe: 0, offen: 0, hinweise };
@@ -130,7 +131,7 @@ export async function kiBerichte(env, berichte, { client = kiClient(env), budget
         hinweise.push(`KI-Bericht ${a.meeting}: ${e.status ? `HTTP ${e.status}` : e.message}`);
         if (e.status === 401 || e.status === 403) { abbruch = true; return; } // Schlüssel ungültig: Lauf abbrechen
         const f = await env.TT.get(`prosafehler:${a.meeting}`, 'json');
-        await env.TT.put(`prosafehler:${a.meeting}`, JSON.stringify({ hash: a.hash, n: f && f.hash === a.hash ? f.n + 1 : 1 }), { expirationTtl: 30 * 24 * 3600 });
+        await env.TT.put(`prosafehler:${a.meeting}`, JSON.stringify({ hash: a.hash, v: PRUEF_VERSION, n: f && f.hash === a.hash && f.v === PRUEF_VERSION ? f.n + 1 : 1 }), { expirationTtl: 30 * 24 * 3600 });
       }
     }));
   }
