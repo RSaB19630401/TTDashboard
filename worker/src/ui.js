@@ -16,7 +16,7 @@ export const HTML = `<!doctype html>
 <meta name="theme-color" content="#344A98">
 <meta name="robots" content="noindex">
 <style>
-:root{--blau:#344A98;--blau-hell:#4E6FE5;--bg:#F7F7F7;--flaeche:#fff;--fg:#333;--muted:#666;--line:#e4e6ee;--accent:#344A98;--card:#fff;--kopf:#fff;--auf-blau:#fff}
+:root{--blau:#344A98;--blau-hell:#4E6FE5;--bg:#fff;--flaeche:#fff;--fg:#333;--muted:#666;--line:#e4e6ee;--accent:#344A98;--card:#fff;--kopf:#fff;--auf-blau:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#10131c;--flaeche:#181c28;--fg:#e8eaf2;--muted:#a6abbd;--line:#2a3042;--accent:#8fa3f2;--card:#1b2030;--kopf:#181c28}}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:16px/1.45 "Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
 header{padding:10px 16px 0;position:sticky;top:0;z-index:5;background:var(--kopf);box-shadow:0 0 38px rgba(0,0,0,.1)}
@@ -28,10 +28,12 @@ main{padding:12px 16px 32px;max-width:900px;width:100%;margin:0 auto}
 footer{border-top:1px solid var(--line);margin-top:auto;padding:12px 16px;color:var(--muted);font-size:13px;text-align:center}
 footer::after{content:"";display:block;height:6px;background:var(--blau);margin:12px -16px -12px}
 .meta{color:var(--muted);font-size:14px}select{font:inherit;padding:7px;margin-top:8px;width:100%;max-width:320px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
-.spiel{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line)}
+.spiel{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line);color:var(--accent)}
+.spiel .meta,.spiel .wert small{color:var(--accent);opacity:.8}.spiel>div:nth-child(2){font:600 17px/1.3 Roboto,"Open Sans",system-ui,sans-serif}.spiel .wert{color:var(--accent)}
 .spiel.vorbei{opacity:.55}.werte{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}
 .wert{font-family:ui-monospace,monospace;font-size:18px}.wert small{display:block;font-family:system-ui;font-size:12px;color:var(--muted)}
-button.zeigen{font:500 14px "Open Sans",system-ui,sans-serif;border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:5px;padding:2px 10px}
+button.zeigen{font:500 14px "Open Sans",system-ui,sans-serif;border:0;background:var(--blau);color:#fff;border-radius:5px;padding:4px 12px}
+button.zeigen:hover{background:var(--blau-hell)}
 a{color:var(--accent)}
 nav{margin-top:8px;display:flex;gap:4px}
 #tabs{gap:0;margin-top:6px;overflow-x:auto;flex-wrap:nowrap}
