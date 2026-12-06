@@ -471,7 +471,7 @@ function spielKarte(s) {
       const ph = el('button', { class: 'klein', text: 'HTML kopieren' }); ph.onclick = () => kopieren(s.bericht.prosa.html, ph);
       const pt = el('button', { class: 'klein', text: 'Text kopieren' }); pt.onclick = () => kopieren(s.bericht.prosa.text, pt);
       const sec = el('div', { class: 'erzaehlung' }, el('h4', { text: s.bericht.prosa.quelle === 'claude' ? 'KI-Bericht' : 'Erzählender Bericht' }), el('p', { class: 'titel', text: s.bericht.prosa.ueberschrift }));
-      const seite = /^TV Brühl\b/.test(s.heim) ? 'heim' : 'gast';
+      const seite = /^TV Brühl( |$)/.test(s.heim) ? 'heim' : 'gast';
       const namen = [...new Set((s.einzel || []).flatMap(e => e[seite].map(p => p.name)))];
       for (const a of s.bericht.prosa.text.split(String.fromCharCode(10, 10)).slice(1)) sec.append(el('p', {}, ...namenMarkieren(a, namen).map(x => x.spieler ? el('span', { class: 'spieler', text: x.t }) : document.createTextNode(x.t))));
       sec.append(el('div', { class: 'links' }, pt, ph));

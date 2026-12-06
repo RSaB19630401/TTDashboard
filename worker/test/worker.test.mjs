@@ -196,4 +196,6 @@ test('Seitenskript ist gültiges JavaScript', async () => {
   const { HTML } = await import('../src/ui.js');
   const skript = HTML.match(/<script>([\s\S]*)<\/script>/)[1];
   assert.doesNotThrow(() => new Function(skript));
+  // Backslash-Escapes im Vorlagentext werden verschluckt (\\b wird zum Steuerzeichen): keine Steuerzeichen im Skript
+  assert.doesNotMatch(skript, /[\x00-\x08\x0b\x0c\x0e-\x1f]/);
 });
