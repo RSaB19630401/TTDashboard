@@ -1,4 +1,5 @@
 // Mobile Oberfläche für Spielcodes und PINs. Daten kommen per /api/pins (nur eigene Mannschaften).
+import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
@@ -11,47 +12,58 @@ ${pruefe.toString()}`;
 export const HTML = `<!doctype html>
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TT Brühl – Spielcodes</title>
+<title>TV Brühl Tischtennis</title>
+<meta name="theme-color" content="#344A98">
 <meta name="robots" content="noindex">
 <style>
-:root{--bg:#fff;--fg:#1a1a1a;--muted:#666;--line:#e3e3e3;--accent:#0b5cad;--card:#f6f8fb}
-@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#eee;--muted:#aaa;--line:#2c2c2c;--accent:#6aa8ff;--card:#1c1f24}}
-*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-header{padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
-h1{font-size:18px;margin:0}main{padding:8px 16px 32px;max-width:900px;margin:auto}
-.meta{color:var(--muted);font-size:14px}select{font:inherit;padding:6px;margin-top:8px;width:100%;max-width:320px}
-.spiel{background:var(--card);border-radius:10px;padding:10px 12px;margin:10px 0}
+:root{--blau:#344A98;--blau-hell:#4E6FE5;--bg:#F7F7F7;--flaeche:#fff;--fg:#333;--muted:#666;--line:#e4e6ee;--accent:#344A98;--card:#fff;--kopf:#fff;--auf-blau:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#10131c;--flaeche:#181c28;--fg:#e8eaf2;--muted:#a6abbd;--line:#2a3042;--accent:#8fa3f2;--card:#1b2030;--kopf:#181c28}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:16px/1.45 "Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:10px 16px 0;position:sticky;top:0;z-index:5;background:var(--kopf);box-shadow:0 0 38px rgba(0,0,0,.1)}
+.marke{display:flex;align-items:center;gap:12px;max-width:900px;margin:auto}.marke svg{width:56px;height:auto;flex:none}
+h1{font:600 18px/1.2 Roboto,"Open Sans",system-ui,sans-serif;margin:0;color:var(--accent)}
+h3,.team h3,.stamm h3{font-family:Roboto,"Open Sans",system-ui,sans-serif;font-weight:600;color:var(--accent)}
+main{padding:12px 16px 32px;max-width:900px;width:100%;margin:0 auto}
+.kopfinhalt{max-width:900px;margin:auto}
+footer{border-top:1px solid var(--line);margin-top:auto;padding:12px 16px;color:var(--muted);font-size:13px;text-align:center}
+footer::after{content:"";display:block;height:6px;background:var(--blau);margin:12px -16px -12px}
+.meta{color:var(--muted);font-size:14px}select{font:inherit;padding:7px;margin-top:8px;width:100%;max-width:320px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
+.spiel{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line)}
 .spiel.vorbei{opacity:.55}.werte{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}
 .wert{font-family:ui-monospace,monospace;font-size:18px}.wert small{display:block;font-family:system-ui;font-size:12px;color:var(--muted)}
-button.zeigen{font:inherit;font-size:14px;border:1px solid var(--line);background:transparent;color:var(--accent);border-radius:6px;padding:2px 8px}
+button.zeigen{font:500 14px "Open Sans",system-ui,sans-serif;border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:5px;padding:2px 10px}
 a{color:var(--accent)}
-nav{margin-top:8px;display:flex;gap:8px}nav button{font:inherit;font-size:14px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--fg)}
-nav button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
-.stamm{background:var(--card);border-radius:10px;padding:10px 12px;margin:10px 0}
+nav{margin-top:8px;display:flex;gap:4px}
+#tabs{gap:0;margin-top:6px;overflow-x:auto;flex-wrap:nowrap}
+#tabs button{font:600 14px Roboto,"Open Sans",system-ui,sans-serif;padding:10px 9px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);white-space:nowrap}
+#tabs button:hover{color:var(--accent)}#tabs button[aria-pressed=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.stamm{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line)}
 .stamm h3{margin:0 0 6px;font-size:16px}.person{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
-.person input{font:inherit;font-size:15px;padding:5px;flex:1 1 140px;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
-.klein{font:inherit;font-size:14px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--accent)}
-.haupt{font:inherit;padding:8px 16px;border:0;border-radius:8px;background:var(--accent);color:#fff;margin-top:8px}
+.person input{font:inherit;font-size:15px;padding:5px;flex:1 1 140px;min-width:0;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
+.klein{font:500 14px "Open Sans",system-ui,sans-serif;padding:5px 12px;border:1px solid var(--accent);border-radius:5px;background:transparent;color:var(--accent)}
+.haupt{font:500 16px "Open Sans",system-ui,sans-serif;padding:9px 18px;border:0;border-radius:5px;background:var(--blau);color:#fff;margin-top:8px}
+.haupt:hover{background:var(--blau-hell)}
 #hinweis{margin-top:8px}.fehler{color:#c62828}
-nav{flex-wrap:wrap}
-nav.klassen{margin:4px 0 8px}nav.klassen button{font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--fg)}
-nav.klassen button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+nav.klassen{margin:4px 0 8px;flex-wrap:wrap;gap:6px}nav.klassen button{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
+nav.klassen button[aria-pressed=true]{background:var(--blau);color:#fff;border-color:var(--blau)}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
-th{font-weight:600;color:var(--muted);position:sticky;top:0;background:var(--bg)}td.zahl,th.zahl{text-align:right;font-variant-numeric:tabular-nums}
-.werkzeug{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.werkzeug input,.werkzeug select{font:inherit;font-size:15px;padding:5px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
-.werkzeug input.pos{width:4.5em}.team{background:var(--card);border-radius:10px;padding:8px 10px;margin:10px 0}.team h3{margin:0 0 4px;font-size:16px}
+table{background:var(--card);border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+th{font:600 13px Roboto,system-ui,sans-serif;color:#fff;background:var(--blau);position:sticky;top:0}td.zahl,th.zahl{text-align:right;font-variant-numeric:tabular-nums}
+.werkzeug{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.werkzeug input,.werkzeug select{font:inherit;font-size:15px;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
+.werkzeug input.pos{width:4.5em}.team{background:var(--card);border-radius:18px;padding:10px 14px;margin:12px 0;border:1px solid var(--line)}.team h3{margin:0 0 4px;font-size:16px}
 .zeile{display:grid;grid-template-columns:3em 3.6em 1fr auto;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)}.zeile:last-child{border-bottom:0}
 .zeile .p{color:var(--muted)}.zeile.neu{background:color-mix(in srgb,var(--accent) 12%,transparent)}.verm{font-size:12px;color:var(--muted)}
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
 @media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
-<header><h1>TV Brühl · Spielcodes &amp; PINs</h1><div class="meta" id="wer">Lade …</div>
+<header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div></div>
 <nav id="tabs"><button data-tab="liste" aria-pressed="true">Spielcodes</button><button data-tab="qttr" aria-pressed="false">Q-TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
-<select id="team" aria-label="Mannschaft"></select></header>
+<select id="team" aria-label="Mannschaft"></select></div></header>
 <main id="liste"></main>
 <main id="stammdaten" hidden></main>
 <main id="qttr" hidden></main>
 <main id="meldung" hidden></main>
+<footer>TV Brühl 1912 e.V. · Abteilung Tischtennis · nur für den internen Gebrauch</footer>
 <script>
 const heute = new Date(); heute.setHours(0,0,0,0);
 const datum = (s) => { const [d,m,y] = s.split('.'); return new Date(+y, m-1, +d); };
