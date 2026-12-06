@@ -5,3 +5,4 @@ local-sync/secrets/
 local-sync/out/
 local-sync/node_modules/
 local-sync/profil/
+.wrangler/
