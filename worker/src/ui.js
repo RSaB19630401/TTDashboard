@@ -167,7 +167,7 @@ async function tab(name) {
   if (name === 'stammdaten') { if (!stamm) stamm = await fetch('/api/stammdaten').then(r => r.json()); zeigeStamm(); }
   if (['spiele', 'tabellen', 'bilanzen'].includes(name)) { await ladeSpiele(); ({ spiele: zeigeSpiele, tabellen: zeigeTabellen, bilanzen: zeigeBilanzen })[name](); }
   if (name === 'bilanzen' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeBilanzen(); }
-  if (name === 'qttr' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeQttr(); }
+  if (name === 'qttr') { if (!geladen.qttr) geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeQttr(); }
   if (name === 'meldung' && !geladen.meldung) { await ladeMeldung('vorrunde'); }
 }
 const el = (tag, attrs = {}, ...kinder) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v); } e.append(...kinder); return e; };
