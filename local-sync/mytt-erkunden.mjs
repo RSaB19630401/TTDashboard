@@ -18,9 +18,13 @@ if (!(await istAngemeldet(page).catch(() => false))) {
   console.log('Du bist bei myTischtennis nicht angemeldet. Bitte im Browser selbst anmelden (Captcha selbst klicken).');
   await frage.question('Wenn du angemeldet bist, hier Enter drücken … ');
 }
+// Ralfs Vereins-TTR-Rangliste (Verein 802, BaTTV, aktuelle Werte); wird direkt geöffnet.
+const RANGLISTE = 'https://www.mytischtennis.de/rankings/andro-rangliste?continent=all&country=Deutschland&all-players=on&as=all&clubnr=802&fednickname=BaTTV&gender=all&current-ranking=yes&ttr-range=100%3B3000&birth-range=1926%3B2021';
+await page.goto(RANGLISTE);
+console.log('Die TTR-Rangliste des Vereins ist geöffnet. Falls weitere Seiten (Blättern) nötig sind, kannst du sie nacheinander öffnen.');
 let n = 0;
 for (;;) {
-  const a = await frage.question('\nÖffne im Browser die Seite mit den TTR-Werten unserer Spieler und drücke Enter (oder „fertig“ + Enter zum Beenden): ');
+  const a = await frage.question('\nWenn die Liste vollständig geladen ist, Enter drücken zum Speichern (oder „fertig“ + Enter zum Beenden): ');
   if (/^fertig/i.test(a.trim())) break;
   n++;
   const seite = context.pages().at(-1);
