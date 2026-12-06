@@ -1,13 +1,16 @@
 // Mobile Oberfläche für Spielcodes und PINs. Daten kommen per /api/pins (nur eigene Mannschaften).
 import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
+import { mannschaftsName, mannschaftsRang } from './spiele.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
 const LOGIK = `const TOLERANZ = ${JSON.stringify(TOLERANZ)};
 ${lesePosition.toString()}
 const kopie = ${kopie.toString()};
 ${verschiebe.toString()}
-${pruefe.toString()}`;
+${pruefe.toString()}
+${mannschaftsName.toString()}
+${mannschaftsRang.toString()}`;
 
 export const HTML = `<!doctype html>
 <html lang="de"><head>
@@ -332,7 +335,9 @@ async function ladeSpiele() { if (!S.daten) S.daten = await fetch('/api/spiele')
 const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const tagText = (iso) => { const d = new Date(iso + 'T12:00:00'); return WT[d.getDay()] + ' ' + iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4); };
 const istWir = (t) => t === 'TV Brühl' || (t || '').indexOf('TV Brühl ') === 0;
-const unsereTeams = () => [...new Set(S.daten.spiele.flatMap(s => [s.heim, s.gast]).filter(istWir))].sort();
+const teamVon = (s) => s.team || mannschaftsName(s.liga, istWir(s.gast) ? s.gast : s.heim);
+const nachRang = (a, b) => mannschaftsRang(a) - mannschaftsRang(b);
+const unsereTeams = () => [...new Set(S.daten.spiele.map(teamVon))].sort(nachRang);
 const lokalVon = (s) => S.daten.lokale[s.ortClub + ':' + (s.ortNr || '1')];
 const pad = (n) => String(n).padStart(2, '0');
 function gKal(s, l) {
@@ -373,7 +378,7 @@ function zeigeSpiele() {
   }
   wurzel.append(el('div', { class: 'filter' }, umsch, teamFilter(wurzel, zeigeSpiele)), el('p', { class: 'meta', text: standText() }));
   const heuteIso = new Date().toISOString().slice(0, 10);
-  let liste = S.daten.spiele.filter(s => !S.team || s.heim === S.team || s.gast === S.team);
+  let liste = S.daten.spiele.filter(s => !S.team || teamVon(s) === S.team);
   liste = S.ansicht === 'kommend' ? liste.filter(s => !s.ergebnis && s.datum >= heuteIso) : liste.filter(s => s.ergebnis).reverse();
   if (S.ansicht === 'kommend') {
     const abo = S.daten.kalender + (S.team ? '?team=' + encodeURIComponent(S.team) : '');
@@ -421,10 +426,14 @@ function spielKarte(s) {
 function zeigeTabellen() {
   const wurzel = document.getElementById('tabellen'); wurzel.replaceChildren();
   wurzel.append(el('p', { class: 'meta', text: standText() }));
-  const gruppen = Object.values(S.daten.gruppen || {}).filter(g => g.tabelle && g.tabelle.length);
+  const gruppen = Object.values(S.daten.gruppen || {}).filter(g => g.tabelle && g.tabelle.length)
+    .map(g => ({ ...g, team: g.team || mannschaftsName(g.liga, (g.teams || [])[0]) })).sort((a, b) => nachRang(a.team, b.team));
   if (!gruppen.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Tabellen vorhanden.' })); return; }
-  for (const g of gruppen) {
-    const box = el('section', { class: 'team' }, el('h3', { text: g.teams.join(', ') + ' · ' + (g.liga || '') }));
+  const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...gruppen.map(g => new Option(g.team, g.team)));
+  sel.value = gruppen.some(g => g.team === S.team) ? S.team : ''; sel.onchange = () => { S.team = sel.value; zeigeTabellen(); };
+  wurzel.prepend(el('div', { class: 'filter' }, sel));
+  for (const g of gruppen.filter(g => !sel.value || g.team === sel.value)) {
+    const box = el('section', { class: 'team' }, el('h3', { text: g.team + ' · ' + (g.liga || '') }));
     const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Pl.', 'Mannschaft', 'Sp.', 'S', 'U', 'N', 'Spiele', 'Punkte'].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
     const tb = el('tbody');
     for (const z of g.tabelle) {

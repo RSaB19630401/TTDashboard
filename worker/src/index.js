@@ -2,7 +2,7 @@ import { encryptJson, decryptJson } from './crypto.js';
 import { getCerts, verifyAccessJwt } from './access.js';
 import { HTML } from './ui.js';
 import { abrufen } from './abruf.js';
-import { ics } from './spiele.js';
+import { ics, mannschaftsName } from './spiele.js';
 
 // KV-Schema (Namespace TT):
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
@@ -99,7 +99,8 @@ export async function handle(request, env, deps = {}) {
     if (!token || !timingSafeEqual(kal[1], token)) return new Response('nicht gefunden', { status: 404 });
     const d = (await env.TT.get('spiele', 'json')) || { spiele: [], lokale: {} };
     const team = url.searchParams.get('team');
-    const auswahl = team ? d.spiele.filter((s) => s.heim === team || s.gast === team) : d.spiele;
+    const unser = (s) => s.team || mannschaftsName(s.liga, /^TV Brühl\b/.test(s.gast) ? s.gast : s.heim);
+    const auswahl = team ? d.spiele.filter((s) => unser(s) === team) : d.spiele;
     return new Response(ics(auswahl, d.lokale), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'max-age=3600' } });
   }
 

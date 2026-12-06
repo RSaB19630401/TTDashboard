@@ -7,6 +7,23 @@ const nameKurz = (n) => { const [nach, vor] = String(n).split(',').map((x) => x.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const datumLang = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}`; };
 
+// Anzeigename unserer Mannschaft wie bei den Spielcodes: Altersklasse aus dem Liganamen + Nummer.
+// "Erwachsene Kreisliga" + "TV Brühl II" -> "Erwachsene II"; "Jungen 15 Verbandsliga" + "TV Brühl" -> "Jugend 15"
+export function mannschaftsName(liga, team) {
+  const l = String(liga || '');
+  const m = l.match(/(?:Jugend|Jungen|Mädchen|Schüler)\D*(\d{2})/i);
+  const klasse = m ? 'Jugend ' + m[1] : 'Erwachsene';
+  const nr = (String(team || '').match(/\s([IVX]+)$/) || [])[1];
+  return nr && nr !== 'I' ? klasse + ' ' + nr : klasse;
+}
+// Feste Reihenfolge: Erwachsene I–IV, Jugend 19, Jugend 15, Jugend 15 II … (Ralf 2026-12-06)
+export function mannschaftsRang(name) {
+  const r = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10 };
+  const m = String(name).match(/^(\D+?)(?: (\d{2}))?(?: ([IVX]+))?$/) || [];
+  const klasse = m[1] === 'Erwachsene' ? 0 : 100 - Number(m[2] || 0);
+  return klasse * 100 + (r[m[3]] || 1);
+}
+
 // Spielerbilanzen der eigenen Spieler aus allen Spielberichten (nur eigene Begegnungen).
 export function bilanzen(berichte) {
   const sp = new Map();
@@ -17,7 +34,7 @@ export function bilanzen(berichte) {
   };
   for (const { spiel, bericht } of berichte) {
     const seite = unsereSeite(spiel); if (!seite || !bericht || spiel.nichtAngetreten) continue;
-    const team = seite === 'heim' ? spiel.heim : spiel.gast;
+    const team = spiel.team || mannschaftsName(spiel.liga, seite === 'heim' ? spiel.heim : spiel.gast);
     for (const s of bericht.spiele) {
       if (!s.sieger) continue;
       const gewonnen = s.sieger === seite;

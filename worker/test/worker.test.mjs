@@ -161,7 +161,7 @@ test('Spiele: alle Angemeldeten lesen, Kalender-Abo nur mit Token', async () => 
   assert.equal(k.status, 200);
   assert.match(k.headers.get('content-type'), /text\/calendar/);
   assert.equal(((await k.text()).match(/BEGIN:VEVENT/g) || []).length, 2);
-  const nurII = await (await handle(req(pfad + '?team=' + encodeURIComponent('TV Brühl II')), env, deps)).text();
+  const nurII = await (await handle(req(pfad + '?team=' + encodeURIComponent('Erwachsene II')), env, deps)).text();
   assert.equal((nurII.match(/BEGIN:VEVENT/g) || []).length, 1);
   assert.equal((await handle(req('/kalender/00000000-0000-0000-0000-000000000000.ics'), env, deps)).status, 404);
 });

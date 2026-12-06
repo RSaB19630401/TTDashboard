@@ -1,7 +1,7 @@
 // Täglicher Abruf der öffentlichen click-TT-Seiten (Cron im Worker). Nur von robots.txt erlaubte Seiten,
 // sparsam: Pausen zwischen Abrufen, Spielberichte und Spiellokale werden zwischengespeichert.
 import { BASIS, VEREIN, parseVereinsspielplan, parseGruppe, parseBericht, parseSpiellokale } from './clicktt.js';
-import { bilanzen, spielbericht, unsereSeite } from './spiele.js';
+import { bilanzen, spielbericht, unsereSeite, mannschaftsName } from './spiele.js';
 
 export const USER_AGENT = 'TTDashboard TV Bruehl 1912 (Vereinsdashboard, 1 Abruf pro Tag)';
 const MAX_ABRUFE = 40; // unter der Grenze von 50 Unteranfragen je Worker-Aufruf
@@ -25,7 +25,7 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
   const alt = (await env.TT.get('spiele', 'json')) || null;
   const offen = alt?.offeneBerichte || [];
   // Nachhol-Läufe (zweiter/dritter Cron) tun nichts, wenn keine Berichte mehr fehlen.
-  if (nurNachholen && !offen.length) return { uebersprungen: true };
+  if (nurNachholen && !offen.length && !alt?.lokaleFehlen) return { uebersprungen: true };
 
   const { saison, von, bis } = saisonZeitraum(jetzt);
   let spiele = alt?.spiele || [];
@@ -37,10 +37,10 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
     // Tabellen je Gruppe unserer Mannschaften
     const neueGruppen = {};
     for (const s of spiele) {
-      if (!s.group || !s.championship || neueGruppen[s.group]) continue;
+      if (!s.group || !s.championship || /^Pokal/i.test(s.championship) || neueGruppen[s.group]) continue; // Pokal hat keine Tabelle
       neueGruppen[s.group] = { championship: s.championship, teams: [] };
     }
-    for (const s of spiele) { const t = unsereSeite(s) === 'gast' ? s.gast : s.heim; if (s.group && !neueGruppen[s.group].teams.includes(t)) neueGruppen[s.group].teams.push(t); }
+    for (const s of spiele) { const t = unsereSeite(s) === 'gast' ? s.gast : s.heim; if (s.group && neueGruppen[s.group] && !neueGruppen[s.group].teams.includes(t)) neueGruppen[s.group].teams.push(t); }
     for (const [group, g] of Object.entries(neueGruppen)) {
       try {
         const seite = parseGruppe(await hole('groupPage?' + new URLSearchParams({ championship: g.championship, group })));
@@ -48,16 +48,6 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
       } catch (e) { log.push(`Tabelle ${group}: ${e.message}`); neueGruppen[group] = { ...g, ...(gruppen[group] || {}) }; }
     }
     gruppen = neueGruppen;
-  }
-
-  // Spiellokale der Heimvereine (30 Tage zwischengespeichert)
-  const lokale = {};
-  for (const club of [...new Set(spiele.map((s) => s.ortClub).filter(Boolean))]) {
-    let l = await env.TT.get(`lokal:${club}`, 'json');
-    if (!l && !nurNachholen) {
-      try { l = parseSpiellokale(await hole('clubInfoDisplay?club=' + club)); await env.TT.put(`lokal:${club}`, JSON.stringify(l), { expirationTtl: LOKAL_TTL }); } catch (e) { log.push(`Spiellokal ${club}: ${e.message}`); }
-    }
-    for (const [nr, v] of Object.entries(l || {})) lokale[`${club}:${nr}`] = v;
   }
 
   // Spielberichte: neue und noch nicht genehmigte holen, genehmigte bleiben gespeichert.
@@ -73,10 +63,28 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
       berichte.push({ spiel: s, bericht });
     } catch (e) { log.push(`Bericht ${s.meeting}: ${e.message}`); fehlend.push(s.meeting); if (gespeichert) berichte.push({ spiel: s, bericht: gespeichert.bericht }); }
   }
+  // Spiellokale der Heimvereine (30 Tage zwischengespeichert), nach den Berichten, damit die Berichte Vorrang haben
+  const lokale = {};
+  let lokaleFehlen = 0;
+  for (const club of [...new Set(spiele.map((s) => s.ortClub).filter(Boolean))]) {
+    let l = await env.TT.get(`lokal:${club}`, 'json');
+    if (!l && abrufe < MAX_ABRUFE) {
+      try { l = parseSpiellokale(await hole('clubInfoDisplay?club=' + club)); await env.TT.put(`lokal:${club}`, JSON.stringify(l), { expirationTtl: LOKAL_TTL }); } catch (e) { log.push(`Spiellokal ${club}: ${e.message}`); }
+    }
+    if (!l) lokaleFehlen++;
+    for (const [nr, v] of Object.entries(l || {})) lokale[`${club}:${nr}`] = v;
+  }
+
   // Künftige Spiele haben noch keinen Berichts-Link und damit keine Gruppe: über Mannschaft + Ligakürzel zuordnen.
   const gruppeVon = new Map();
   for (const x of spiele) if (x.group) gruppeVon.set(`${unsereSeite(x) === 'gast' ? x.gast : x.heim}|${x.liga}`, x.group);
   for (const x of spiele) if (!x.group) x.group = gruppeVon.get(`${unsereSeite(x) === 'gast' ? x.gast : x.heim}|${x.liga}`) || null;
+  // Anzeigename unserer Mannschaft (Erwachsene II, Jugend 15 …) aus dem vollen Liganamen der Gruppe
+  for (const x of spiele) {
+    x.liga = gruppen[x.group]?.liga || x.liga;
+    x.team = mannschaftsName(x.liga, unsereSeite(x) === 'gast' ? x.gast : x.heim);
+  }
+  for (const g of Object.values(gruppen)) g.team = mannschaftsName(g.liga, g.teams?.[0]);
   const nachMeeting = new Map(berichte.map((b) => [b.spiel.meeting, b.bericht]));
   const ergebnis = {
     saison, stand: jetzt.toISOString(), abrufe, hinweise: log,
@@ -84,8 +92,8 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
       const b = nachMeeting.get(s.meeting);
       return b ? { ...s, liga: gruppen[s.group]?.liga || s.liga, bericht: spielbericht(s, b), einzel: b.spiele } : { ...s, liga: gruppen[s.group]?.liga || s.liga };
     }),
-    gruppen, lokale, bilanzen: bilanzen(berichte), offeneBerichte: fehlend,
+    gruppen, lokale, bilanzen: bilanzen(berichte), offeneBerichte: fehlend, lokaleFehlen,
   };
   await env.TT.put('spiele', JSON.stringify(ergebnis));
-  return { abrufe, spiele: spiele.length, berichte: berichte.length, offen: fehlend.length, hinweise: log };
+  return { abrufe, spiele: spiele.length, berichte: berichte.length, offen: fehlend.length, lokaleFehlen, hinweise: log };
 }

@@ -119,3 +119,15 @@ test('Spielbericht bei nicht angetretener Mannschaft ohne Einzelauswertung', () 
   const r = spielbericht(spiel, parseBericht(BERICHT));
   assert.equal(r.text, 'TV Brühl II gewinnt zu Hause kampflos 10:0 gegen Gast C, weil eine Mannschaft nicht angetreten ist.');
 });
+
+test('Mannschaftsnamen und feste Reihenfolge', async () => {
+  const { mannschaftsName, mannschaftsRang } = await import('../src/spiele.js');
+  assert.equal(mannschaftsName('Erwachsene Kreisliga Staffel 2', 'TV Brühl'), 'Erwachsene');
+  assert.equal(mannschaftsName('Erwachsene Kreisklasse D Staffel 2', 'TV Brühl IV'), 'Erwachsene IV');
+  assert.equal(mannschaftsName('Jungen 15 Verbandsliga', 'TV Brühl'), 'Jugend 15');
+  assert.equal(mannschaftsName('Jugend 15 Kreisklasse A', 'TV Brühl II'), 'Jugend 15 II');
+  assert.equal(mannschaftsName('Jungen 19 Verbandsklasse Nord', 'TV Brühl'), 'Jugend 19');
+  const namen = ['Jugend 15 II', 'Erwachsene III', 'Jugend 15', 'Erwachsene', 'Jugend 19', 'Erwachsene IV', 'Erwachsene II'];
+  assert.deepEqual(namen.sort((a, b) => mannschaftsRang(a) - mannschaftsRang(b)),
+    ['Erwachsene', 'Erwachsene II', 'Erwachsene III', 'Erwachsene IV', 'Jugend 19', 'Jugend 15', 'Jugend 15 II']);
+});
