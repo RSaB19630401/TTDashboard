@@ -97,14 +97,13 @@ export async function kiSchreiben(client, fakten) {
 
 export const kiClient = (env) => (env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1, timeout: 90_000 }) : null);
 
-// Für alle genehmigten Berichte: gespeicherten KI-Text nehmen oder (im Rahmen des Budgets) neu schreiben lassen.
+// Für alle Berichte (auch noch nicht genehmigte; ändert sich ein Bericht, ändert sich der Hash und der Text wird neu geschrieben): gespeicherten KI-Text nehmen oder (im Rahmen des Budgets) neu schreiben lassen.
 // Rückgabe: Map meeting -> {ueberschrift, absaetze}, Zahl der Aufrufe, offene Berichte, Hinweise (ohne Namen).
 export async function kiBerichte(env, berichte, { client = kiClient(env), budget = 10, jetzt = new Date() } = {}) {
   const texte = new Map();
   const hinweise = [];
   const auftraege = [];
   for (const { spiel, bericht } of berichte) {
-    if (!bericht.genehmigt) continue;
     const fakten = kiFakten(spiel, bericht);
     if (!fakten) continue;
     const hash = faktenHash(fakten);

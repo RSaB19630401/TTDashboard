@@ -47,7 +47,7 @@ test('Jeder Bericht wird einmal geschrieben und gespeichert', async () => {
   const client = fakeClient();
   const liste = [{ spiel: SPIEL, bericht: bericht() }, { spiel: { ...SPIEL, meeting: 'm2' }, bericht: { ...bericht(), genehmigt: false } }];
   const r1 = await kiBerichte(env, liste, { client });
-  assert.equal(r1.aufrufe, 1, 'nicht genehmigte Berichte werden nicht geschrieben');
+  assert.equal(r1.aufrufe, 2, 'auch noch nicht genehmigte Berichte werden geschrieben');
   const p = client.anfragen[0];
   assert.equal(p.model, 'claude-opus-5-5');
   assert.deepEqual(p.betas, ['server-side-fallback-2026-07-01']);
@@ -57,6 +57,8 @@ test('Jeder Bericht wird einmal geschrieben und gespeichert', async () => {
   assert.equal(JSON.parse(env.TT.m.get('prosa:m1')).hash, faktenHash(kiFakten(SPIEL, bericht())));
   const r2 = await kiBerichte(env, liste, { client });
   assert.equal(r2.aufrufe, 0);
+  const geaendert = await kiBerichte(env, [{ spiel: { ...SPIEL, meeting: 'm2', ergebnis: '9:1' }, bericht: bericht() }], { client });
+  assert.equal(geaendert.aufrufe, 1, 'geänderter Bericht wird neu geschrieben');
   assert.equal(r2.texte.get('m1').absaetze.length, 2);
 });
 
