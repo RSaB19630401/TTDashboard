@@ -26,17 +26,28 @@ export function parseRangliste(html) {
       }
     } catch { /* Fallback HTML */ }
   }
+  return parseRanglisteTabelle(html).spieler;
+}
+
+// HTML-Tabelle der Rangliste. Öffentlich heißt die letzte Spalte „Q-TTR“, angemeldet (Premium) „TTR“.
+// Liefert {wert: 'TTR'|'Q-TTR'|null, spieler:[{name, personId, qttr|ttr, dRang}]}.
+export function parseRanglisteTabelle(html) {
   const out = [];
   const tab = (html.match(/<table[\s\S]*?<\/table>/i) || [''])[0];
+  const koepfe = [...tab.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((c) => text(c[1]));
+  const wert = koepfe.length ? (/^Q-?TTR$/i.test(koepfe.at(-1)) ? 'Q-TTR' : /^TTR$/i.test(koepfe.at(-1)) ? 'TTR' : null) : null;
   for (const z of tab.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
     const zellen = [...z[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => c[1]);
     if (zellen.length < 5) continue;
-    const spans = [...zellen[2].matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)].map((s) => text(s[1].replace(/<!--[\s\S]*?-->/g, '')));
-    const voll = (spans[1] || text(zellen[2])).replace(/\s+/g, ' ').trim();
+    const ohneKommentar = zellen[2].replace(/<!--[\s\S]*?-->/g, '');
+    const link = ohneKommentar.match(/<a[^>]*>([\s\S]*?)<\/a>/i);
+    const spans = [...ohneKommentar.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)].map((s) => text(s[1]));
+    const voll = (link ? text(link[1]) : spans[1] || text(ohneKommentar)).replace(/\s+/g, ' ').trim();
     const teile = voll.split(' ');
-    const qttr = Number(text(zellen[4]));
-    if (!Number.isFinite(qttr) || teile.length < 2) continue;
-    out.push({ name: `${teile.slice(-1)[0]}, ${teile.slice(0, -1).join(' ')}`, personId: null, qttr, dRang: Number(text(zellen[1])) || null });
+    const zahl = Number(text(zellen[4]));
+    if (!Number.isFinite(zahl) || teile.length < 2) continue;
+    const id = (zellen[2].match(/player-popup\.trigger\.(\d+)/) || [])[1] || null;
+    out.push({ name: `${teile.slice(-1)[0]}, ${teile.slice(0, -1).join(' ')}`, personId: id, [wert === 'TTR' ? 'ttr' : 'qttr']: zahl, dRang: Number(text(zellen[1])) || null });
   }
-  return out;
+  return { wert, spieler: out };
 }

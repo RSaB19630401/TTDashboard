@@ -14,7 +14,8 @@
     "pruefe-pdfs": "node pruefe-pdfs.mjs",
     "pindienst-einrichten": "node pindienst-einrichten.mjs",
     "test": "node --test lib/*.test.mjs",
-    "mytt-erkunden": "node mytt-erkunden.mjs"
+    "mytt-erkunden": "node mytt-erkunden.mjs",
+    "ttr": "node ttr.mjs"
   },
   "dependencies": {
     "@napi-rs/keyring": "1.3.0",

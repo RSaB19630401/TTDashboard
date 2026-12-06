@@ -104,6 +104,16 @@ export async function handle(request, env, deps = {}) {
     return new Response(ics(auswahl, d.lokale), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'max-age=3600' } });
   }
 
+  // Tagesaktueller TTR (myTischtennis Premium) vom PC-Sync, verschlüsselt gespeichert.
+  if (url.pathname === '/api/admin/ttr' && request.method === 'PUT') {
+    const auth = request.headers.get('authorization') || '';
+    if (!timingSafeEqual(auth, `Bearer ${env.UPLOAD_TOKEN}`)) return reply(401, { error: 'nicht berechtigt' });
+    const d = await request.json().catch(() => null);
+    if (!Array.isArray(d?.spieler) || !d.spieler.length || d.spieler.some((s) => typeof s?.name !== 'string' || !Number.isFinite(s?.ttr))) return reply(400, { error: 'ungültige Daten' });
+    await env.TT.put('ttr', await encryptJson(env.PIN_KEY, { stand: new Date().toISOString(), spieler: d.spieler.map((s) => ({ name: s.name.slice(0, 80), ttr: s.ttr, dRang: s.dRang ?? null })) }));
+    return reply(200, { ok: true, spieler: d.spieler.length });
+  }
+
   if (url.pathname === '/' && request.method === 'GET') {
     // Seite selbst enthält keine Daten; Zugriff regelt Cloudflare Access, Daten prüft /api.
     return new Response(HTML, { headers: {
@@ -141,7 +151,9 @@ export async function handle(request, env, deps = {}) {
 
   if (url.pathname === '/api/qttr' && request.method === 'GET') {
     const d = await ladeSpieler();
-    return reply(200, d?.qttr ? { ...d.qttr, saison: d.saison, stand: d.stand } : { stichtage: [], spieler: [] });
+    const ttrBlob = await env.TT.get('ttr');
+    const ttr = ttrBlob ? await decryptJson(env.PIN_KEY, ttrBlob) : null;
+    return reply(200, { ...(d?.qttr ? { ...d.qttr, saison: d.saison, stand: d.stand } : { stichtage: [], spieler: [] }), ttr });
   }
 
   if (url.pathname === '/api/meldung') {

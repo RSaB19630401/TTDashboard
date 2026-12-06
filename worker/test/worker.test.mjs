@@ -178,3 +178,16 @@ test('Abruf von Hand nur für Admin mit gleicher Herkunft', async () => {
   assert.equal(ok.status, 200);
   assert.equal(aufgerufen, 1);
 });
+
+test('TTR-Upload: nur mit Token, verschlüsselt, über /api/qttr lesbar', async () => {
+  const env = setup();
+  await upload(env);
+  const body = JSON.stringify({ spieler: [{ name: 'Muster, Anna', ttr: 1678, dRang: 12250 }] });
+  assert.equal((await handle(req('/api/admin/ttr', { method: 'PUT', headers: { authorization: 'Bearer falsch' }, body }), env, deps)).status, 401);
+  assert.equal((await handle(req('/api/admin/ttr', { method: 'PUT', headers: { authorization: 'Bearer dummy-upload-token-for-tests' }, body: '{"spieler":[{"name":"x"}]}' }), env, deps)).status, 400);
+  assert.equal((await handle(req('/api/admin/ttr', { method: 'PUT', headers: { authorization: 'Bearer dummy-upload-token-for-tests' }, body }), env, deps)).status, 200);
+  assert.ok(!env.TT.m.get('ttr').includes('1678'));
+  const r = await handle(req('/api/qttr', { headers: { 'cf-access-jwt-assertion': await token('mf1@example.org') } }), env, deps);
+  const j = await r.json();
+  assert.equal(j.ttr.spieler[0].ttr, 1678);
+});

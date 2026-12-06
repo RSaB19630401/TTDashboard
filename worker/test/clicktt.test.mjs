@@ -144,3 +144,15 @@ test('myTischtennis-Rangliste: Remix-Daten und HTML-Ersatz', async () => {
   const tabelle = `<table><tr><th>Rang</th></tr><tr class="false"><td>1</td><td>13748</td><td><span aria-label="weiblich">w</span><span>Anna<!-- --> <!-- -->Muster</span></td><td><a class="link" href="/x">TV Brühl 1912 e.V.</a></td><td><span class="w-[4ch] tabular-nums">1662</span></td></tr></table>`;
   assert.deepEqual(parseRangliste(tabelle), [{ name: 'Muster, Anna', personId: null, qttr: 1662, dRang: 13748 }]);
 });
+
+test('myTischtennis-Rangliste angemeldet: Spalte TTR, Name als Link, person-ID', async () => {
+  const { parseRanglisteTabelle } = await import('../src/mytt.js');
+  const html = `<table><thead><tr><th>Rang</th><th>D-Rang</th><th>Spieler</th><th>Verein</th><th>TTR</th></tr></thead><tbody>
+<tr class="false"><td>1</td><td>12250</td><td><span aria-label="männlich">m</span><a class="link" data-testid="click-tt-player-popup.trigger.2366043" href="/community/external-profile?user-id=x">Anna Muster</a></td><td><a class="link" href="/v">TV Brühl 1912 e.V.</a></td><td><span class="w-[4ch] tabular-nums">1678</span></td></tr>
+<tr class="false"><td>2</td><td>30000</td><td><span aria-label="männlich">m</span><span>Ben<!-- --> <!-- -->von Beispiel</span></td><td>V</td><td><span>1400</span></td></tr></tbody></table>`;
+  const r = parseRanglisteTabelle(html);
+  assert.equal(r.wert, 'TTR');
+  assert.deepEqual(r.spieler[0], { name: 'Muster, Anna', personId: '2366043', ttr: 1678, dRang: 12250 });
+  assert.equal(r.spieler[1].ttr, 1400);
+  assert.equal(parseRanglisteTabelle(html.replace('<th>TTR</th>', '<th>Q-TTR</th>')).wert, 'Q-TTR');
+});

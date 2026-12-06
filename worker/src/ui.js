@@ -76,7 +76,7 @@ tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparen
 </style></head><body>
 <header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div><button id="aktualisieren" type="button" title="Aus click-TT aktualisieren" aria-label="Aus click-TT aktualisieren" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button></div>
 <div id="abrufstatus" class="meta" hidden></div>
-<nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">Q-TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
+<nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
 <select id="team" aria-label="Mannschaft" hidden></select></div></header>
 <main id="spiele"></main>
 <main id="tabellen" hidden></main>
@@ -178,19 +178,24 @@ const el = (tag, attrs = {}, ...kinder) => { const e = document.createElement(ta
 const datumDE = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(2, 4) : '';
 const wertText = (w) => w ? w.qttr + (w.wenigEinsaetze ? '*' : '') : '–';
 
-// Umschalter: Q-TTR zu den Stichtagen (click-TT, maßgeblich für die Meldung) oder aktueller Q-TTR (myTischtennis).
-let qttrSicht = 'stichtag';
+// Umschalter: TTR aktuell (myTischtennis Premium, PC-Sync), Q-TTR aktuell (öffentliche myTT-Rangliste)
+// und Q-TTR zu den Stichtagen (click-TT, maßgeblich für die Mannschaftsmeldung).
+let qttrSicht = null;
 function zeigeQttr() {
   const d = geladen.qttr, wurzel = document.getElementById('qttr'); wurzel.replaceChildren();
   const akt = S.daten && S.daten.qttrAktuell;
-  if (akt && akt.spieler.length) {
+  const sichten = [];
+  if (d.ttr && d.ttr.spieler.length) sichten.push(['ttr', 'TTR aktuell']);
+  if (akt && akt.spieler.length) sichten.push(['aktuell', 'Q-TTR aktuell']);
+  sichten.push(['stichtag', 'Stichtage (Meldung)']);
+  if (!sichten.some(x => x[0] === qttrSicht)) qttrSicht = sichten[0][0];
+  if (sichten.length > 1) {
     const u = el('div', { class: 'umschalter', role: 'group', 'aria-label': 'Ansicht' });
-    for (const [k, t] of [['stichtag', 'Stichtage (Meldung)'], ['aktuell', 'Q-TTR aktuell']]) {
-      const b = el('button', { 'aria-pressed': String(qttrSicht === k), text: t }); b.onclick = () => { qttrSicht = k; zeigeQttr(); }; u.append(b);
-    }
+    for (const [k, t] of sichten) { const b = el('button', { 'aria-pressed': String(qttrSicht === k), text: t }); b.onclick = () => { qttrSicht = k; zeigeQttr(); }; u.append(b); }
     wurzel.append(el('div', { class: 'filter' }, u));
-    if (qttrSicht === 'aktuell') { zeigeQttrAktuell(wurzel, akt, d); return; }
   }
+  if (qttrSicht === 'ttr') { zeigeWertListe(wurzel, d.ttr, 'ttr', 'TTR', 'Tagesaktueller TTR aus myTischtennis (Premium), abgerufen am ', d); return; }
+  if (qttrSicht === 'aktuell') { zeigeWertListe(wurzel, akt, 'qttr', 'Q-TTR', 'Aktueller Q-TTR aus der öffentlichen Vereinsrangliste von myTischtennis, abgerufen am ', d); return; }
   if (!d.spieler.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Q-TTR-Liste vorhanden. Sie kommt mit dem nächsten Abruf aus click-TT.' })); return; }
   const filter = el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen' });
   const nurAktive = el('input', { type: 'checkbox', id: 'nurAktive', checked: '' });
@@ -210,19 +215,19 @@ function zeigeQttr() {
   filter.oninput = zeichne; nurAktive.onchange = zeichne; zeichne();
 }
 
-function zeigeQttrAktuell(wurzel, akt, d) {
+function zeigeWertListe(wurzel, akt, feld, titel, einleitung, d) {
   const filter = el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen' });
-  wurzel.append(el('p', { class: 'meta', text: 'Aktueller Q-TTR aus der öffentlichen Vereinsrangliste von myTischtennis, abgerufen am ' + new Date(akt.stand).toLocaleDateString('de-DE') + '. ± = Veränderung zum letzten Stichtag aus click-TT. Für die Mannschaftsmeldung zählt weiterhin der Stichtagswert.' }), el('div', { class: 'werkzeug' }, filter));
+  wurzel.append(el('p', { class: 'meta', text: einleitung + new Date(akt.stand).toLocaleDateString('de-DE') + '. ± = Veränderung zum letzten Q-TTR-Stichtag aus click-TT. Für die Mannschaftsmeldung zählt weiterhin der Stichtagswert.' }), el('div', { class: 'werkzeug' }, filter));
   const alt = new Map(((d && d.spieler) || []).map(s => [s.name, s]));
   const letzter = ((d && d.stichtage) || [])[0];
-  const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Nr.', 'Name', 'Q-TTR', '±', 'D-Rang'].map((x, i) => el('th', { class: i === 1 ? '' : 'zahl', text: x })))));
+  const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Nr.', 'Name', titel, '±', 'D-Rang'].map((x, i) => el('th', { class: i === 1 ? '' : 'zahl', text: x })))));
   const tb = el('tbody'); t.append(tb); wurzel.append(el('div', { class: 'scroll' }, t));
   const zeichne = () => {
     const f = filter.value.trim().toLowerCase(); tb.replaceChildren();
     akt.spieler.forEach((s, i) => {
       if (f && !s.name.toLowerCase().includes(f)) return;
-      const a = alt.get(s.name); const w = a && letzter && a.werte[letzter]; const diff = w ? s.qttr - w.qttr : null;
-      tb.append(el('tr', {}, el('td', { class: 'zahl verm', text: String(i + 1) }), el('td', { text: s.name }), el('td', { class: 'zahl', text: String(s.qttr) }),
+      const a = alt.get(s.name); const w = a && letzter && a.werte[letzter]; const diff = w ? s[feld] - w.qttr : null;
+      tb.append(el('tr', {}, el('td', { class: 'zahl verm', text: String(i + 1) }), el('td', { text: s.name }), el('td', { class: 'zahl', text: String(s[feld]) }),
         el('td', { class: 'zahl ' + (diff > 0 ? 'ok' : diff < 0 ? 'fehler' : ''), text: diff == null ? '' : diff > 0 ? '+' + diff : String(diff) }), el('td', { class: 'zahl verm', text: s.dRang ? String(s.dRang) : '' })));
     });
   };
@@ -493,8 +498,10 @@ function zeigeBilanzen() {
   const sel = teamFilter(wurzel, zeigeBilanzen); wurzel.append(el('div', { class: 'filter' }, sel));
   const qttr = new Map(((geladen.qttr || {}).spieler || []).map(s => [s.name, s]));
   const stichtag = ((geladen.qttr || {}).stichtage || [])[0];
-  const aktuell = new Map(((S.daten.qttrAktuell || {}).spieler || []).map(s => [s.name, s]));
-  const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Name', 'Pos.', 'Einzel', 'Doppel', 'Sätze', 'Q-TTR'].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
+  const ttrListe = ((geladen.qttr || {}).ttr || {}).spieler || [];
+  const aktuell = new Map((ttrListe.length ? ttrListe.map(s => ({ name: s.name, qttr: s.ttr })) : ((S.daten.qttrAktuell || {}).spieler || [])).map(s => [s.name, s]));
+  const wertTitel = ttrListe.length ? 'TTR' : 'Q-TTR';
+  const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Name', 'Pos.', 'Einzel', 'Doppel', 'Sätze', wertTitel].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
   const tb = el('tbody');
   for (const b of liste.filter(b => !S.team || b.mannschaften.includes(S.team))) {
     const q = qttr.get(b.name); const a = aktuell.get(b.name); const w = a ? { qttr: a.qttr } : q && stichtag ? q.werte[stichtag] : null;
