@@ -171,15 +171,26 @@ async function tab(name) {
   if (name === 'stammdaten') { if (!stamm) stamm = await fetch('/api/stammdaten').then(r => r.json()); zeigeStamm(); }
   if (['spiele', 'tabellen', 'bilanzen'].includes(name)) { await ladeSpiele(); ({ spiele: zeigeSpiele, tabellen: zeigeTabellen, bilanzen: zeigeBilanzen })[name](); }
   if (name === 'bilanzen' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeBilanzen(); }
-  if (name === 'qttr') { if (!geladen.qttr) geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeQttr(); }
+  if (name === 'qttr') { if (!geladen.qttr) geladen.qttr = await fetch('/api/qttr').then(r => r.json()); await ladeSpiele(); zeigeQttr(); }
   if (name === 'meldung' && !geladen.meldung) { await ladeMeldung('vorrunde'); }
 }
 const el = (tag, attrs = {}, ...kinder) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v); } e.append(...kinder); return e; };
 const datumDE = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(2, 4) : '';
 const wertText = (w) => w ? w.qttr + (w.wenigEinsaetze ? '*' : '') : '–';
 
+// Umschalter: Q-TTR zu den Stichtagen (click-TT, maßgeblich für die Meldung) oder aktueller Q-TTR (myTischtennis).
+let qttrSicht = 'stichtag';
 function zeigeQttr() {
   const d = geladen.qttr, wurzel = document.getElementById('qttr'); wurzel.replaceChildren();
+  const akt = S.daten && S.daten.qttrAktuell;
+  if (akt && akt.spieler.length) {
+    const u = el('div', { class: 'umschalter', role: 'group', 'aria-label': 'Ansicht' });
+    for (const [k, t] of [['stichtag', 'Stichtage (Meldung)'], ['aktuell', 'Q-TTR aktuell']]) {
+      const b = el('button', { 'aria-pressed': String(qttrSicht === k), text: t }); b.onclick = () => { qttrSicht = k; zeigeQttr(); }; u.append(b);
+    }
+    wurzel.append(el('div', { class: 'filter' }, u));
+    if (qttrSicht === 'aktuell') { zeigeQttrAktuell(wurzel, akt, d); return; }
+  }
   if (!d.spieler.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Q-TTR-Liste vorhanden. Sie kommt mit dem nächsten Abruf aus click-TT.' })); return; }
   const filter = el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen' });
   const nurAktive = el('input', { type: 'checkbox', id: 'nurAktive', checked: '' });
@@ -197,6 +208,25 @@ function zeigeQttr() {
     }
   };
   filter.oninput = zeichne; nurAktive.onchange = zeichne; zeichne();
+}
+
+function zeigeQttrAktuell(wurzel, akt, d) {
+  const filter = el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen' });
+  wurzel.append(el('p', { class: 'meta', text: 'Aktueller Q-TTR aus der öffentlichen Vereinsrangliste von myTischtennis, abgerufen am ' + new Date(akt.stand).toLocaleDateString('de-DE') + '. ± = Veränderung zum letzten Stichtag aus click-TT. Für die Mannschaftsmeldung zählt weiterhin der Stichtagswert.' }), el('div', { class: 'werkzeug' }, filter));
+  const alt = new Map(((d && d.spieler) || []).map(s => [s.name, s]));
+  const letzter = ((d && d.stichtage) || [])[0];
+  const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Nr.', 'Name', 'Q-TTR', '±', 'D-Rang'].map((x, i) => el('th', { class: i === 1 ? '' : 'zahl', text: x })))));
+  const tb = el('tbody'); t.append(tb); wurzel.append(el('div', { class: 'scroll' }, t));
+  const zeichne = () => {
+    const f = filter.value.trim().toLowerCase(); tb.replaceChildren();
+    akt.spieler.forEach((s, i) => {
+      if (f && !s.name.toLowerCase().includes(f)) return;
+      const a = alt.get(s.name); const w = a && letzter && a.werte[letzter]; const diff = w ? s.qttr - w.qttr : null;
+      tb.append(el('tr', {}, el('td', { class: 'zahl verm', text: String(i + 1) }), el('td', { text: s.name }), el('td', { class: 'zahl', text: String(s.qttr) }),
+        el('td', { class: 'zahl ' + (diff > 0 ? 'ok' : diff < 0 ? 'fehler' : ''), text: diff == null ? '' : diff > 0 ? '+' + diff : String(diff) }), el('td', { class: 'zahl verm', text: s.dRang ? String(s.dRang) : '' })));
+    });
+  };
+  filter.oninput = zeichne; zeichne();
 }
 
 // ---- Mannschaftsmeldung ----
@@ -463,10 +493,11 @@ function zeigeBilanzen() {
   const sel = teamFilter(wurzel, zeigeBilanzen); wurzel.append(el('div', { class: 'filter' }, sel));
   const qttr = new Map(((geladen.qttr || {}).spieler || []).map(s => [s.name, s]));
   const stichtag = ((geladen.qttr || {}).stichtage || [])[0];
+  const aktuell = new Map(((S.daten.qttrAktuell || {}).spieler || []).map(s => [s.name, s]));
   const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Name', 'Pos.', 'Einzel', 'Doppel', 'Sätze', 'Q-TTR'].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
   const tb = el('tbody');
   for (const b of liste.filter(b => !S.team || b.mannschaften.includes(S.team))) {
-    const q = qttr.get(b.name); const w = q && stichtag ? q.werte[stichtag] : null;
+    const q = qttr.get(b.name); const a = aktuell.get(b.name); const w = a ? { qttr: a.qttr } : q && stichtag ? q.werte[stichtag] : null;
     tb.append(el('tr', {}, el('td', {}, document.createTextNode(b.name), el('div', { class: 'verm', text: b.mannschaften.join(', ') })), el('td', { class: 'verm', text: b.positionen.join(', ') }),
       el('td', { class: 'zahl', text: b.einzel.s + ':' + b.einzel.n }), el('td', { class: 'zahl', text: b.doppel.s + ':' + b.doppel.n }), el('td', { class: 'zahl', text: b.saetze.s + ':' + b.saetze.n }), el('td', { class: 'zahl', text: wertText(w) })));
   }

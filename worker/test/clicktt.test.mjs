@@ -131,3 +131,16 @@ test('Mannschaftsnamen und feste Reihenfolge', async () => {
   assert.deepEqual(namen.sort((a, b) => mannschaftsRang(a) - mannschaftsRang(b)),
     ['Erwachsene', 'Erwachsene II', 'Erwachsene III', 'Erwachsene IV', 'Jugend 19', 'Jugend 15', 'Jugend 15 II']);
 });
+
+test('myTischtennis-Rangliste: Remix-Daten und HTML-Ersatz', async () => {
+  const { parseRangliste } = await import('../src/mytt.js');
+  const ctx = { state: { loaderData: { x: { blockLoaderData: { 'u-1': { currentPage: 0, maxRows: 2, entries: [
+    { rank: 1, fedRank: 1662, lastname: 'Muster', firstname: 'Anna', personId: 'NU1', germanRank: 13748 },
+    { rank: 2, fedRank: 1580, lastname: 'Beispiel', firstname: 'Ben', personId: 'NU2', germanRank: 20000 }] } } } } } };
+  const html = `<script>window.__remixContext = ${JSON.stringify(ctx)};</script>`;
+  assert.deepEqual(parseRangliste(html), [
+    { name: 'Muster, Anna', personId: 'NU1', qttr: 1662, dRang: 13748 },
+    { name: 'Beispiel, Ben', personId: 'NU2', qttr: 1580, dRang: 20000 }]);
+  const tabelle = `<table><tr><th>Rang</th></tr><tr class="false"><td>1</td><td>13748</td><td><span aria-label="weiblich">w</span><span>Anna<!-- --> <!-- -->Muster</span></td><td><a class="link" href="/x">TV Brühl 1912 e.V.</a></td><td><span class="w-[4ch] tabular-nums">1662</span></td></tr></table>`;
+  assert.deepEqual(parseRangliste(tabelle), [{ name: 'Muster, Anna', personId: null, qttr: 1662, dRang: 13748 }]);
+});

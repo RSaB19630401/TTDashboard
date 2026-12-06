@@ -13,6 +13,7 @@ function fakeFetch() {
   const aufrufe = [];
   const holen = async (url, opts) => {
     aufrufe.push({ url, ua: opts.headers['user-agent'] });
+    if (url.startsWith('https://www.mytischtennis.de/')) return new Response(`<table><tr><td>1</td><td>5</td><td><span>m</span><span>Anna Muster</span></td><td>V</td><td>1662</td></tr></table>`);
     const pfad = url.split('/wa/')[1];
     const body = pfad.startsWith('clubMeetings') ? VEREINSPLAN : pfad.startsWith('groupPage') ? GRUPPE
       : pfad.startsWith('clubMeetingReport') ? BERICHT : pfad.startsWith('clubInfoDisplay') ? LOKAL : null;
@@ -34,11 +35,12 @@ test('Abruf speichert Spiele, Tabellen, Berichte, Bilanzen; nur erlaubte Seiten'
   assert.equal(r.spiele, 4);
   assert.equal(r.berichte, 3);
   for (const a of aufrufe) {
+    if (a.url.startsWith('https://www.mytischtennis.de/rankings/andro-rangliste?')) continue;
     assert.match(a.url, /\/wa\/(clubMeetings|groupPage|clubMeetingReport|clubInfoDisplay)\?/);
     assert.doesNotMatch(a.url, /Portrait|groupMeetingReport|nuDokument/);
     assert.match(a.ua, /TTDashboard/);
   }
-  assert.match(aufrufe[0].url, /searchTimeRangeFrom=01.07.2026.*searchTimeRangeTo=30.06.2027/);
+  assert.match(aufrufe.find((a) => /clubMeetings/.test(a.url)).url, /searchTimeRangeFrom=01.07.2026.*searchTimeRangeTo=30.06.2027/);
   const d = JSON.parse(env.TT.m.get('spiele'));
   assert.equal(d.saison, '2026/27');
   assert.equal(d.gruppen['523368'].tabelle[0].mannschaft, 'TV Brühl');
@@ -46,6 +48,7 @@ test('Abruf speichert Spiele, Tabellen, Berichte, Bilanzen; nur erlaubte Seiten'
   assert.deepEqual(d.lokale['6817:1'], { name: 'TV Halle', adresse: 'Wiesenplätz 2, 68782 Brühl' });
   assert.ok(d.spiele[1].bericht.html.includes('ttb-spielbericht'));
   assert.ok(d.bilanzen.length > 0);
+  assert.deepEqual(d.qttrAktuell.spieler, [{ name: 'Muster, Anna', personId: null, qttr: 1662, dRang: 5 }]);
 
   // Zweiter Lauf: genehmigte Berichte und Spiellokale kommen aus dem Speicher.
   const zweiter = fakeFetch();

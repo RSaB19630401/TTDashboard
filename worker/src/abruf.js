@@ -1,6 +1,7 @@
 // Täglicher Abruf der öffentlichen click-TT-Seiten (Cron im Worker). Nur von robots.txt erlaubte Seiten,
 // sparsam: Pausen zwischen Abrufen, Spielberichte und Spiellokale werden zwischengespeichert.
 import { BASIS, VEREIN, parseVereinsspielplan, parseGruppe, parseBericht, parseSpiellokale } from './clicktt.js';
+import { RANGLISTE, parseRangliste } from './mytt.js';
 import { bilanzen, spielbericht, unsereSeite, mannschaftsName } from './spiele.js';
 
 export const USER_AGENT = 'TTDashboard TV Bruehl 1912 (Vereinsdashboard, 1 Abruf pro Tag)';
@@ -30,7 +31,18 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
   const { saison, von, bis } = saisonZeitraum(jetzt);
   let spiele = alt?.spiele || [];
   let gruppen = alt?.gruppen || {};
+  let qttrAktuell = alt?.qttrAktuell || null;
   if (!nurNachholen) {
+    // Aktueller Q-TTR aller Vereinsspieler von myTischtennis (öffentlich, ohne Anmeldung)
+    try {
+      abrufe++;
+      const r = await holen(RANGLISTE, { headers: { 'user-agent': USER_AGENT, accept: 'text/html' } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const liste = parseRangliste(await r.text());
+      if (liste.length) qttrAktuell = { stand: jetzt.toISOString(), spieler: liste };
+      else log.push('myTischtennis-Rangliste: keine Spieler erkannt');
+    } catch (e) { log.push(`myTischtennis-Rangliste: ${e.message}`); }
+
     const q = new URLSearchParams({ club: VEREIN.club, searchType: '1', searchTimeRangeFrom: von, searchTimeRangeTo: bis, onlyHomeMeetings: 'false', selectedTeamId: 'WONoSelectionString', searchMeetings: 'Suchen' });
     spiele = parseVereinsspielplan(await hole('clubMeetings?' + q));
     if (!spiele.length) throw new Error('Vereinsspielplan leer – Seitenaufbau geändert?');
@@ -92,7 +104,7 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
       const b = nachMeeting.get(s.meeting);
       return b ? { ...s, liga: gruppen[s.group]?.liga || s.liga, bericht: spielbericht(s, b), einzel: b.spiele } : { ...s, liga: gruppen[s.group]?.liga || s.liga };
     }),
-    gruppen, lokale, bilanzen: bilanzen(berichte), offeneBerichte: fehlend, lokaleFehlen,
+    gruppen, lokale, bilanzen: bilanzen(berichte), offeneBerichte: fehlend, lokaleFehlen, qttrAktuell,
   };
   await env.TT.put('spiele', JSON.stringify(ergebnis));
   return { abrufe, spiele: spiele.length, berichte: berichte.length, offen: fehlend.length, lokaleFehlen, hinweise: log };
