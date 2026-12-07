@@ -548,7 +548,11 @@ function zeigeBilanzen() {
   const wertTitel = ttrListe.length ? 'TTR' : 'Q-TTR';
   const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Name', 'Pos.', 'Einzel', 'Doppel', 'Sätze', wertTitel].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
   const tb = el('tbody');
-  for (const b of liste.filter(b => !S.team || b.mannschaften.includes(S.team))) {
+  // Mit Mannschaftsfilter nur die Einsätze in dieser Mannschaft (Jugendliche erscheinen bei den Erwachsenen nur mit Erwachseneneinsätzen)
+  const gefiltert = liste.filter(b => !S.team || b.mannschaften.includes(S.team))
+    .map(b => S.team && b.proTeam && b.proTeam[S.team] ? { ...b, ...b.proTeam[S.team], mannschaften: [S.team] } : b)
+    .sort((x, y) => (y.einzel.s - y.einzel.n) - (x.einzel.s - x.einzel.n) || x.name.localeCompare(y.name));
+  for (const b of gefiltert) {
     const q = qttr.get(b.name); const a = aktuell.get(b.name); const w = a ? { qttr: a.qttr } : q && stichtag ? q.werte[stichtag] : null;
     tb.append(el('tr', {}, el('td', {}, document.createTextNode(b.name), el('div', { class: 'verm', text: b.mannschaften.join(', ') })), el('td', { class: 'verm', text: b.positionen.join(', ') }),
       el('td', { class: 'zahl', text: b.einzel.s + ':' + b.einzel.n }), el('td', { class: 'zahl', text: b.doppel.s + ':' + b.doppel.n }), el('td', { class: 'zahl', text: b.saetze.s + ':' + b.saetze.n }), el('td', { class: 'zahl', text: wertText(w) })));

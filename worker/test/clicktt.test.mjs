@@ -88,6 +88,12 @@ test('Bilanzen nur für eigene Spieler, Doppel getrennt', () => {
   const tom = liste.find((s) => s.name === 'Test, Tom');
   assert.deepEqual([tom.einzel, tom.doppel], [{ s: 0, n: 1 }, { s: 0, n: 1 }]);
   assert.ok(!liste.some((s) => s.name.startsWith('Gegner')));
+  // Getrennt je Mannschaft: Jugend-Pokalspiel zählt nicht zu den Erwachsenen
+  const zwei = bilanzen([{ spiel: { ...spiel, team: 'Erwachsene' }, bericht: parseBericht(BERICHT) }, { spiel: { ...spiel, team: 'Jugend 15' }, bericht: parseBericht(BERICHT) }]);
+  const a2 = zwei.find((s) => s.name === 'Muster, Anna');
+  assert.deepEqual(a2.einzel, { s: 4, n: 0 });
+  assert.deepEqual(a2.proTeam['Erwachsene'].einzel, { s: 2, n: 0 });
+  assert.deepEqual(a2.proTeam['Jugend 15'].positionen, ['1']);
 });
 
 test('Automatischer Spielbericht mit HTML ohne Skript-Einschleusung', () => {
@@ -127,6 +133,9 @@ test('Mannschaftsnamen und feste Reihenfolge', async () => {
   assert.equal(mannschaftsName('Jungen 15 Verbandsliga', 'TV Brühl'), 'Jugend 15');
   assert.equal(mannschaftsName('Jugend 15 Kreisklasse A', 'TV Brühl II'), 'Jugend 15 II');
   assert.equal(mannschaftsName('Jungen 19 Verbandsklasse Nord', 'TV Brühl'), 'Jugend 19');
+  assert.equal(mannschaftsName('Ju 15 Pok', 'TV Brühl'), 'Jugend 15');
+  assert.equal(mannschaftsName('Ju 19 Pok', 'TV Brühl'), 'Jugend 19');
+  assert.equal(mannschaftsName('E Kr Li', 'TV Brühl'), 'Erwachsene');
   const namen = ['Jugend 15 II', 'Erwachsene III', 'Jugend 15', 'Erwachsene', 'Jugend 19', 'Erwachsene IV', 'Erwachsene II'];
   assert.deepEqual(namen.sort((a, b) => mannschaftsRang(a) - mannschaftsRang(b)),
     ['Erwachsene', 'Erwachsene II', 'Erwachsene III', 'Erwachsene IV', 'Jugend 19', 'Jugend 15', 'Jugend 15 II']);
