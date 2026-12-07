@@ -446,8 +446,15 @@ async function aktualisieren() {
   b.disabled = false; b.classList.remove('dreht');
   setTimeout(() => { st.hidden = true; }, 8000);
 }
-function teamFilter(wurzel, danach) {
-  const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...unsereTeams().map(t => new Option(t, t)));
+// Anzeigename im Filter: die 1. Mannschaft heißt "Erwachsene I", damit sie nicht wie "alle Erwachsenen" aussieht.
+const teamLabel = (t) => (t === 'Erwachsene' ? 'Erwachsene I' : t);
+const istJugend = (t) => /^Jugend/.test(t);
+// Sammelfilter (nur Bilanzen): '#E' alle Erwachsenenmannschaften, '#J' alle Jugendmannschaften
+const passtTeam = (f, t) => (f === '#E' ? !istJugend(t) : f === '#J' ? istJugend(t) : t === f);
+function teamFilter(wurzel, danach, mitGruppen) {
+  const gruppen = mitGruppen ? [new Option('Alle Erwachsenen', '#E'), new Option('Alle Jugend', '#J')] : [];
+  const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...gruppen, ...unsereTeams().map(t => new Option(teamLabel(t), t)));
+  if (!mitGruppen && S.team && S.team[0] === '#') S.team = '';
   sel.value = S.team; sel.onchange = () => { S.team = sel.value; danach(); };
   return sel;
 }
@@ -520,7 +527,7 @@ function zeigeTabellen() {
   const gruppen = Object.values(S.daten.gruppen || {}).filter(g => g.tabelle && g.tabelle.length)
     .map(g => ({ ...g, team: g.team || mannschaftsName(g.liga, (g.teams || [])[0]) })).sort((a, b) => nachRang(a.team, b.team));
   if (!gruppen.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Tabellen vorhanden.' })); return; }
-  const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...gruppen.map(g => new Option(g.team, g.team)));
+  const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...gruppen.map(g => new Option(teamLabel(g.team), g.team)));
   sel.value = gruppen.some(g => g.team === S.team) ? S.team : ''; sel.onchange = () => { S.team = sel.value; zeigeTabellen(); };
   wurzel.prepend(el('div', { class: 'filter' }, sel));
   for (const g of gruppen.filter(g => !sel.value || g.team === sel.value)) {
@@ -540,7 +547,7 @@ function zeigeBilanzen() {
   const liste = S.daten.bilanzen || [];
   wurzel.append(el('p', { class: 'meta', text: standText() + ' Berechnet aus den Spielberichten unserer Begegnungen (Punktspiele und Pokal).' }));
   if (!liste.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Bilanzen vorhanden.' })); return; }
-  const sel = teamFilter(wurzel, zeigeBilanzen); wurzel.append(el('div', { class: 'filter' }, sel));
+  const sel = teamFilter(wurzel, zeigeBilanzen, true); wurzel.append(el('div', { class: 'filter' }, sel));
   const qttr = new Map(((geladen.qttr || {}).spieler || []).map(s => [s.name, s]));
   const stichtag = ((geladen.qttr || {}).stichtage || [])[0];
   const ttrListe = ((geladen.qttr || {}).ttr || {}).spieler || [];
@@ -549,8 +556,16 @@ function zeigeBilanzen() {
   const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Name', 'Pos.', 'Einzel', 'Doppel', 'Sätze', wertTitel].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
   const tb = el('tbody');
   // Mit Mannschaftsfilter nur die Einsätze in dieser Mannschaft (Jugendliche erscheinen bei den Erwachsenen nur mit Erwachseneneinsätzen)
-  const gefiltert = liste.filter(b => !S.team || b.mannschaften.includes(S.team))
-    .map(b => S.team && b.proTeam && b.proTeam[S.team] ? { ...b, ...b.proTeam[S.team], mannschaften: [S.team] } : b)
+  // Nur Einsätze der gewählten Mannschaft bzw. Altersklasse zusammenzählen
+  const summe = (b, teams) => {
+    const z = { einzel: { s: 0, n: 0 }, doppel: { s: 0, n: 0 }, saetze: { s: 0, n: 0 }, positionen: [] };
+    for (const t of teams) { const v = b.proTeam[t]; for (const k of ['einzel', 'doppel', 'saetze']) { z[k].s += v[k].s; z[k].n += v[k].n; } z.positionen.push(...v.positionen); }
+    z.positionen = [...new Set(z.positionen)].sort();
+    return { ...b, ...z, mannschaften: teams.map(teamLabel) };
+  };
+  const gefiltert = liste
+    .map(b => { if (!S.team) return { ...b, mannschaften: b.mannschaften.map(teamLabel) }; const teams = b.mannschaften.filter(t => passtTeam(S.team, t)); return teams.length && b.proTeam ? summe(b, teams) : null; })
+    .filter(Boolean)
     .sort((x, y) => (y.einzel.s - y.einzel.n) - (x.einzel.s - x.einzel.n) || x.name.localeCompare(y.name));
   for (const b of gefiltert) {
     const q = qttr.get(b.name); const a = aktuell.get(b.name); const w = a ? { qttr: a.qttr } : q && stichtag ? q.werte[stichtag] : null;
