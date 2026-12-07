@@ -1,6 +1,7 @@
 import { encryptJson, decryptJson } from './crypto.js';
 import { getCerts, verifyAccessJwt } from './access.js';
 import { HTML } from './ui.js';
+import { ICON_PNG } from './icon.js';
 import { abrufen } from './abruf.js';
 import { ics, mannschaftsName } from './spiele.js';
 
@@ -125,6 +126,10 @@ export async function handle(request, env, deps = {}) {
     if (!Array.isArray(d?.spieler) || !d.spieler.length || d.spieler.some((s) => typeof s?.name !== 'string' || !Number.isFinite(s?.ttr))) return reply(400, { error: 'ungültige Daten' });
     await env.TT.put('ttr', await encryptJson(env.PIN_KEY, { stand: new Date().toISOString(), spieler: d.spieler.map((s) => ({ name: s.name.slice(0, 80), ttr: s.ttr, dRang: s.dRang ?? null })) }));
     return reply(200, { ok: true, spieler: d.spieler.length });
+  }
+
+  if (url.pathname === '/apple-touch-icon.png' && request.method === 'GET') {
+    return new Response(Uint8Array.from(atob(ICON_PNG), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=604800' } });
   }
 
   if (url.pathname === '/' && request.method === 'GET') {

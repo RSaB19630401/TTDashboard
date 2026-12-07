@@ -237,3 +237,10 @@ test('Seitenskript ist gültiges JavaScript', async () => {
   // Backslash-Escapes im Vorlagentext werden verschluckt (\\b wird zum Steuerzeichen): keine Steuerzeichen im Skript
   assert.doesNotMatch(skript, /[\x00-\x08\x0b\x0c\x0e-\x1f]/);
 });
+
+test('App-Symbol wird als PNG ausgeliefert', async () => {
+  const r = await handle(req('/apple-touch-icon.png'), setup(), deps);
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  const b = new Uint8Array(await r.arrayBuffer());
+  assert.deepEqual([...b.slice(1, 4)], [80, 78, 71]);
+});

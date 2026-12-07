@@ -19,6 +19,7 @@ export const HTML = `<!doctype html>
 <title>TV Brühl Tischtennis</title>
 <meta name="theme-color" content="#344A98"><meta name="color-scheme" content="light">
 <meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" type="image/png" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="TVB Tischtennis">
 <style>
 :root{--blau:#344A98;--blau-hell:#4E6FE5;--bg:#fff;--flaeche:#fff;--fg:#333;--muted:#666;--line:#e4e6ee;--accent:#344A98;--card:#fff;--kopf:#fff;--auf-blau:#fff}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:16px/1.45 "Open Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
