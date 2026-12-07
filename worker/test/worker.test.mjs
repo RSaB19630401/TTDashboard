@@ -58,10 +58,10 @@ test('Upload ohne gültiges Token wird abgelehnt', async () => {
   assert.equal(r.status, 401);
 });
 
-test('Mannschaftsführer sieht nur eigene Mannschaft, Abruf wird protokolliert', async () => {
+test('Freigeschaltete sehen alle PINs (Entscheidung 2026-12-07), Abruf wird protokolliert', async () => {
   const env = setup(); await upload(env);
   const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('MF1@example.org') } }), env, deps);
-  assert.deepEqual(Object.keys(await r.json()), ['Herren I']);
+  assert.deepEqual(Object.keys(await r.json()).sort(), ['Herren I', 'Herren II']);
   assert.ok([...env.TT.m.keys()].some((k) => k.startsWith('log:') && k.endsWith('mf1@example.org')));
 });
 
@@ -90,13 +90,13 @@ const stammPut = async (env, body, email = 'ralf@example.org', origin = 'https:/
   headers: { 'cf-access-jwt-assertion': await token(email), 'content-type': 'application/json', origin },
 }), env, deps);
 
-test('Stammdaten: Admin pflegt, Mannschaftsführer bekommt Zugang zur eigenen Mannschaft', async () => {
+test('Stammdaten: Admin pflegt, eingetragener Mannschaftsführer bekommt Zugang', async () => {
   const env = setup(); await upload(env);
   const neu = { mannschaften: [{ team: 'Herren II', fuehrer: [{ name: 'Neu', email: ' MF2@Example.org ' }] }] };
   assert.equal((await stammPut(env, neu)).status, 200);
   assert.ok([...env.TT.m.keys()].some((k) => k.startsWith('audit:')));
   const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('mf2@example.org') } }), env, deps);
-  assert.deepEqual(Object.keys(await r.json()), ['Herren II']);
+  assert.equal(r.status, 200);
   // Nach Entfernen kein Zugang mehr
   assert.equal((await stammPut(env, { mannschaften: [] })).status, 200);
   const r2 = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('mf2@example.org') } }), env, deps);
@@ -113,12 +113,34 @@ test('Stammdaten: nur Admin, gleiche Herkunft und gültige E-Mail', async () => 
   assert.equal(g.status, 403);
 });
 
-test('Stammdaten: Personen mit Zugriff auf alle sehen alles, dürfen aber nicht bearbeiten', async () => {
+test('Mitgliederliste: Spieler sehen alles, nur Admins bearbeiten, Ralf bleibt fest Admin', async () => {
   const env = setup(); await upload(env);
-  assert.equal((await stammPut(env, { alle: [{ name: 'V', email: 'vorstand@example.org' }], mannschaften: [] })).status, 200);
-  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('vorstand@example.org') } }), env, deps);
+  const mitglieder = [{ name: 'S', email: 'spieler@example.org', rolle: 'spieler' }, { name: 'A', email: 'Admin2@example.org', rolle: 'admin' }];
+  assert.equal((await stammPut(env, { mitglieder, mannschaften: [] })).status, 200);
+  const hdr = async (e) => ({ 'cf-access-jwt-assertion': await token(e) });
+  const me = await (await handle(req('/api/me', { headers: await hdr('spieler@example.org') }), env, deps)).json();
+  assert.equal(me.role, 'mitglied');
+  const r = await handle(req('/api/pins', { headers: await hdr('spieler@example.org') }), env, deps);
   assert.deepEqual(Object.keys(await r.json()).sort(), ['Herren I', 'Herren II']);
-  assert.equal((await stammPut(env, { alle: [], mannschaften: [] }, 'vorstand@example.org')).status, 403);
+  assert.equal((await handle(req('/api/stammdaten', { headers: await hdr('spieler@example.org') }), env, deps)).status, 403);
+  assert.equal((await stammPut(env, { mitglieder: [], mannschaften: [] }, 'spieler@example.org')).status, 403);
+  // Zweiter Admin aus der Liste darf bearbeiten; Ralf (KV) kann nicht ausgesperrt werden
+  assert.equal((await stammPut(env, { mitglieder: [mitglieder[1]], mannschaften: [] }, 'admin2@example.org')).status, 200);
+  assert.equal((await handle(req('/api/pins', { headers: await hdr('spieler@example.org') }), env, deps)).status, 403);
+  assert.equal((await stammPut(env, { mitglieder: [], mannschaften: [] }, 'ralf@example.org')).status, 200);
+  assert.equal((await stammPut(env, { mitglieder: [], mannschaften: [] }, 'admin2@example.org')).status, 403);
+  // Ungültig: fehlende Rolle, doppelte E-Mail
+  assert.equal((await stammPut(env, { mitglieder: [{ name: 'X', email: 'x@example.org' }], mannschaften: [] })).status, 400);
+  assert.equal((await stammPut(env, { mitglieder: [{ email: 'x@example.org', rolle: 'spieler' }, { email: 'X@example.org', rolle: 'admin' }], mannschaften: [] })).status, 400);
+});
+
+test('Alte Liste „Zugriff auf alle“ wird als Mitglieder übernommen', async () => {
+  const env = setup(); await upload(env);
+  env.TT.m.set('stammdaten', JSON.stringify({ alle: [{ name: 'V', email: 'vorstand@example.org' }], mannschaften: [] }));
+  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('vorstand@example.org') } }), env, deps);
+  assert.equal(r.status, 200);
+  const g = await (await handle(req('/api/stammdaten', { headers: { 'cf-access-jwt-assertion': await token('ralf@example.org') } }), env, deps)).json();
+  assert.deepEqual(g.mitglieder, [{ name: 'V', email: 'vorstand@example.org', rolle: 'spieler' }]);
 });
 
 test('Q-TTR und Meldung: Upload mit Token, Lesen für Angemeldete, Entwurf nur Admin', async () => {
@@ -134,7 +156,7 @@ test('Q-TTR und Meldung: Upload mit Token, Lesen für Angemeldete, Entwurf nur A
   const hdr = async (e) => ({ 'cf-access-jwt-assertion': await token(e) });
   const q = await (await handle(req('/api/qttr', { headers: await hdr('mf1@example.org') }), env, deps)).json();
   assert.equal(q.spieler.length, 1);
-  assert.equal((await handle(req('/api/meldung', { headers: await hdr('mf1@example.org') }), env, deps)).status, 403);
+  assert.equal((await handle(req('/api/meldung', { headers: await hdr('mf1@example.org') }), env, deps)).status, 200);
   const m = await (await handle(req('/api/meldung?runde=vorrunde', { headers: await hdr('ralf@example.org') }), env, deps)).json();
   assert.equal(m.clicktt[0].mannschaften[0].spieler[0].qttr, 1500);
   const plan = { gruppen: m.clicktt };
@@ -145,6 +167,22 @@ test('Q-TTR und Meldung: Upload mit Token, Lesen für Angemeldete, Entwurf nur A
   const p2 = await handle(req('/api/meldung?runde=vorrunde', { method: 'PUT', body: JSON.stringify(plan),
     headers: { ...(await hdr('ralf@example.org')), 'content-type': 'application/json', origin: 'https://boese.test' } }), env, deps);
   assert.equal(p2.status, 403);
+  // Mitglieder: dürfen nicht schreiben, sehen den Entwurf erst nach Veröffentlichung
+  const mfPut = await handle(req('/api/meldung?runde=vorrunde', { method: 'PUT', body: JSON.stringify(plan),
+    headers: { ...(await hdr('mf1@example.org')), 'content-type': 'application/json', origin: 'https://app.test' } }), env, deps);
+  assert.equal(mfPut.status, 403);
+  const mfSicht = async () => (await handle(req('/api/meldung?runde=vorrunde', { headers: await hdr('mf1@example.org') }), env, deps)).json();
+  assert.equal((await mfSicht()).plan, null);
+  const pub = (email, method = 'POST', origin = 'https://app.test') => hdr(email).then((h) => handle(req('/api/meldung/veroeffentlichen?runde=vorrunde', { method, headers: { ...h, origin } }), env, deps));
+  assert.equal((await pub('mf1@example.org')).status, 403);
+  assert.equal((await pub('ralf@example.org', 'POST', 'https://boese.test')).status, 403);
+  assert.equal((await pub('ralf@example.org')).status, 200);
+  const sicht = await mfSicht();
+  assert.equal(sicht.plan.gruppen[0].klasse, 'Erwachsene');
+  assert.ok(sicht.veroeffentlicht.am);
+  assert.equal(sicht.veroeffentlicht.von, undefined);
+  assert.equal((await pub('ralf@example.org', 'DELETE')).status, 200);
+  assert.equal((await mfSicht()).plan, null);
 });
 
 test('Spiele: alle Angemeldeten lesen, Kalender-Abo nur mit Token', async () => {

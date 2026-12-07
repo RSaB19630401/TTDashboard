@@ -25,7 +25,7 @@ export const HTML = `<!doctype html>
 header{padding:10px 16px 0;position:sticky;top:0;z-index:5;background:var(--kopf);box-shadow:0 0 38px rgba(0,0,0,.1)}
 .marke{display:flex;align-items:center;gap:12px;max-width:900px;margin:auto}.marke>svg{width:56px;height:auto;flex:none}
 #aktualisieren{margin-left:auto;flex:none;width:40px;height:40px;border:0;border-radius:50%;background:var(--blau);color:#fff;display:grid;place-items:center;cursor:pointer}
-span.spieler{color:var(--blau);font-weight:600}#aktualisieren:hover{background:var(--blau-hell)}#aktualisieren:disabled{opacity:.7}#aktualisieren.dreht svg{animation:dreh 1s linear infinite}
+span.spieler{color:var(--blau);font-weight:600}#aktualisieren:hover{background:var(--blau-hell)}#aktualisieren:disabled{opacity:.7}#aktualisieren[hidden]{display:none}#aktualisieren.dreht svg{animation:dreh 1s linear infinite}
 @keyframes dreh{to{transform:rotate(360deg)}}#abrufstatus{max-width:900px;margin:4px auto 0}
 h1{font:600 18px/1.2 Roboto,"Open Sans",system-ui,sans-serif;margin:0;color:var(--accent)}
 h3,.team h3,.stamm h3{font-family:Roboto,"Open Sans",system-ui,sans-serif;font-weight:600;color:var(--accent)}
@@ -47,7 +47,7 @@ nav{margin-top:8px;display:flex;gap:4px}
 #tabs button:hover{color:var(--accent)}#tabs button[aria-pressed=true]{color:var(--accent);border-bottom-color:var(--accent)}
 .stamm{background:var(--card);border-radius:18px;padding:12px 16px;margin:12px 0;border:1px solid var(--line)}
 .stamm h3{margin:0 0 6px;font-size:16px}.person{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
-.person input{font:inherit;font-size:15px;padding:5px;flex:1 1 140px;min-width:0;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
+.person select{margin-top:0;width:auto;flex:0 0 auto}.person input{font:inherit;font-size:15px;padding:5px;flex:1 1 140px;min-width:0;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
 .klein{font:500 14px "Open Sans",system-ui,sans-serif;padding:5px 12px;border:0;border-radius:5px;background:var(--blau);color:#fff}
 .klein:hover{background:var(--blau-hell)}
 .haupt{font:500 16px "Open Sans",system-ui,sans-serif;padding:9px 18px;border:0;border-radius:5px;background:var(--blau);color:#fff;margin-top:8px}
@@ -119,25 +119,31 @@ function zeige() {
 }
 let stamm = null;
 const feld = (wert, platz, typ) => { const i = document.createElement('input'); i.value = wert || ''; i.placeholder = platz; if (typ) i.type = typ; i.autocomplete = 'off'; return i; };
-function personZeile(box, p) {
+const ROLLEN_TEXT = { admin: 'Admin', mannschaftsfuehrer: 'Mannschaftsführer', spieler: 'Spieler' };
+function personZeile(box, p, mitRolle) {
   const z = document.createElement('div'); z.className = 'person';
   const n = feld(p.name, 'Name'); const e = feld(p.email, 'E-Mail', 'email');
   const x = document.createElement('button'); x.className = 'klein'; x.textContent = 'entfernen'; x.onclick = () => z.remove();
-  z.append(n, e, x); box.append(z);
+  if (mitRolle) {
+    const r = el('select', { class: 'rolle', 'aria-label': 'Rolle' }, ...Object.entries(ROLLEN_TEXT).map(([k, t]) => new Option(t, k)));
+    r.value = p.rolle || 'spieler'; z.append(n, e, r, x);
+  } else z.append(n, e, x);
+  box.append(z);
 }
 function zeigeStamm() {
   const wurzel = document.getElementById('stammdaten'); wurzel.replaceChildren();
   const info = document.createElement('p'); info.className = 'meta';
-  info.textContent = 'Eingetragene Mannschaftsführer sehen nach der Anmeldung die Spielcodes und PINs ihrer Mannschaft. Änderungen wirken sofort und werden protokolliert.';
+  info.textContent = 'Wer hier eingetragen ist, kann sich mit seiner E-Mail-Adresse anmelden und sieht alle Bereiche, auch Spielcodes, PINs und die veröffentlichte Meldung. Nur Admins können Stammdaten und Meldung ändern. Änderungen wirken sofort und werden protokolliert.';
   wurzel.append(info);
-  const ka = document.createElement('section'); ka.className = 'stamm'; ka.dataset.alle = '1';
-  const ha = document.createElement('h3'); ha.textContent = 'Zugriff auf alle Mannschaften';
-  const ia = document.createElement('div'); ia.className = 'meta'; ia.textContent = 'Diese Personen sehen Spielcodes und PINs aller Mannschaften. Die Stammdaten ändern kannst nur du.';
+  const ka = document.createElement('section'); ka.className = 'stamm'; ka.dataset.mitglieder = '1';
+  const ha = document.createElement('h3'); ha.textContent = 'Mitglieder (' + (stamm.mitglieder || []).length + ')';
+  const ia = document.createElement('div'); ia.className = 'meta'; ia.textContent = 'Mannschaftsführer und Spieler haben derzeit dieselben Rechte.';
   const boxA = document.createElement('div');
-  for (const p of stamm.alle || []) personZeile(boxA, p);
-  const plusA = document.createElement('button'); plusA.className = 'klein'; plusA.textContent = '+ Person';
-  plusA.onclick = () => personZeile(boxA, {});
+  for (const p of stamm.mitglieder || []) personZeile(boxA, p, true);
+  const plusA = document.createElement('button'); plusA.className = 'klein'; plusA.textContent = '+ Mitglied';
+  plusA.onclick = () => personZeile(boxA, {}, true);
   ka.append(ha, ia, boxA, plusA); wurzel.append(ka);
+  wurzel.append(el('p', { class: 'meta', text: 'Mannschaftsführer je Mannschaft (Zuordnung für spätere Funktionen; eingetragene Personen erhalten ebenfalls Zugang):' }));
   const namen = [...new Set([...stamm.bekannteTeams, ...stamm.mannschaften.map(m => m.team)])].sort();
   for (const team of namen) {
     const m = stamm.mannschaften.find(x => x.team === team) || { team, fuehrer: [] };
@@ -152,12 +158,12 @@ function zeigeStamm() {
   const speichern = document.createElement('button'); speichern.className = 'haupt'; speichern.textContent = 'Speichern';
   const hinweis = document.createElement('div'); hinweis.id = 'hinweis';
   speichern.onclick = async () => {
-    const personen = (k) => [...k.querySelectorAll('.person')].map(z => { const [n, e] = z.querySelectorAll('input'); return { name: n.value, email: e.value }; })
+    const personen = (k) => [...k.querySelectorAll('.person')].map(z => { const [n, e] = z.querySelectorAll('input'); const r = z.querySelector('select.rolle'); return { name: n.value, email: e.value, ...(r ? { rolle: r.value } : {}) }; })
       .filter(f => f.name.trim() || f.email.trim());
     const mannschaften = [...wurzel.querySelectorAll('section.stamm[data-team]')].map(k => ({ team: k.dataset.team, fuehrer: personen(k) }));
-    const alle = personen(wurzel.querySelector('section.stamm[data-alle]'));
+    const mitglieder = personen(wurzel.querySelector('section.stamm[data-mitglieder]'));
     hinweis.className = ''; hinweis.textContent = 'Speichere …';
-    const r = await fetch('/api/stammdaten', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ alle, mannschaften }) });
+    const r = await fetch('/api/stammdaten', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mitglieder, mannschaften }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { hinweis.className = 'fehler'; hinweis.textContent = 'Nicht gespeichert: ' + (j.error || r.status); return; }
     stamm = { ...j, bekannteTeams: stamm.bekannteTeams }; hinweis.textContent = 'Gespeichert.';
@@ -291,7 +297,14 @@ function zeigeMeldung() {
   }
   wurzel.append(klassen);
   const plan = M.daten.plan;
-  wurzel.append(el('p', { class: 'meta', text: (plan ? 'Gespeicherter Entwurf vom ' + new Date(plan.geaendert).toLocaleString('de-DE') + '. ' : '') + 'Ausgangsbasis: ' + M.quelle + '.' }));
+  const zeit = (iso) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  const pub = M.daten.veroeffentlicht;
+  if (M.daten.darfBearbeiten) {
+    wurzel.append(el('p', { class: 'meta', text: (plan ? 'Gespeicherter Entwurf vom ' + zeit(plan.geaendert) + '. ' : '') + 'Ausgangsbasis: ' + M.quelle + '.' }),
+      el('p', { class: pub ? 'ok' : 'meta', text: pub ? 'Für alle Mitglieder veröffentlicht am ' + zeit(pub.am) + '. Spätere Änderungen sehen Mitglieder erst nach erneutem Veröffentlichen.' : 'Nicht veröffentlicht: Mitglieder sehen nur die Meldung aus click-TT.' }));
+  } else {
+    wurzel.append(el('p', { class: 'meta', text: plan ? 'Geplante Meldung, veröffentlicht am ' + zeit(pub.am) + '. Markiert sind Änderungen gegenüber der ' + M.quelle + '.' : 'Stand: ' + M.quelle + '.' }));
+  }
   const gruppe = M.entwurf.find(g => g.klasse === M.klasse);
   const basisGruppe = (M.basis || []).find(g => g.klasse === M.klasse);
   const basisPos = new Map();
@@ -354,7 +367,26 @@ function zeigeMeldung() {
     const speichern = el('button', { class: 'haupt', text: 'Entwurf speichern' });
     const zurueck = el('button', { class: 'klein', text: 'auf click-TT-Stand zurücksetzen' });
     const drucken = el('button', { class: 'klein', text: 'drucken / PDF' });
+    const veroeff = el('button', { class: 'klein', text: 'speichern und für alle veröffentlichen' });
+    const zurueckziehen = el('button', { class: 'klein', text: 'Veröffentlichung zurückziehen' });
+    zurueckziehen.hidden = !M.daten.veroeffentlicht;
     const status = el('div', { class: 'meta' });
+    veroeff.onclick = async () => {
+      status.textContent = 'Veröffentliche …';
+      const r = await fetch('/api/meldung?runde=' + M.runde, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gruppen: M.entwurf }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { status.textContent = 'Nicht gespeichert: ' + (j.error || r.status); return; }
+      M.daten.plan = j;
+      const v = await fetch('/api/meldung/veroeffentlichen?runde=' + M.runde, { method: 'POST' });
+      const vj = await v.json().catch(() => ({}));
+      if (!v.ok) { status.textContent = 'Nicht veröffentlicht: ' + (vj.error || v.status); return; }
+      M.daten.veroeffentlicht = { am: vj.veroeffentlicht }; M.hinweis = 'Für alle Mitglieder veröffentlicht.'; zeigeMeldung();
+    };
+    zurueckziehen.onclick = async () => {
+      const v = await fetch('/api/meldung/veroeffentlichen?runde=' + M.runde, { method: 'DELETE' });
+      if (v.ok) { M.daten.veroeffentlicht = null; M.hinweis = 'Veröffentlichung zurückgezogen. Mitglieder sehen wieder die Meldung aus click-TT.'; zeigeMeldung(); }
+      else status.textContent = 'Zurückziehen fehlgeschlagen.';
+    };
     speichern.onclick = async () => {
       status.textContent = 'Speichere …';
       const r = await fetch('/api/meldung?runde=' + M.runde, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gruppen: M.entwurf }) });
@@ -366,7 +398,7 @@ function zeigeMeldung() {
       M.daten.plan = null; M.entwurf = M.basis ? kopieTief(M.basis) : null; M.hinweis = 'Auf click-TT-Stand zurückgesetzt.'; zeigeMeldung();
     };
     drucken.onclick = () => window.print();
-    wurzel.append(el('div', { class: 'werkzeug' }, speichern, zurueck, drucken), status);
+    wurzel.append(el('div', { class: 'werkzeug' }, speichern, veroeff, zurueckziehen, zurueck, drucken), status);
   }
 }
 
@@ -527,9 +559,9 @@ function zeigeBilanzen() {
   const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
   if (me.role === 'admin') { const a = document.getElementById('aktualisieren'); a.hidden = false; a.onclick = aktualisieren; }
-  document.getElementById('wer').textContent = me.email + (me.role !== 'captain' ? ' · alle Mannschaften' : '');
+  document.getElementById('wer').textContent = me.email + (me.role === 'admin' ? ' · Admin' : '');
   for (const b of document.querySelectorAll('#tabs button')) {
-    if (b.dataset.tab === 'meldung' && me.role !== 'captain') b.hidden = false;
+    if (b.dataset.tab === 'meldung') b.hidden = false;
     if (b.dataset.tab === 'stammdaten' && me.role === 'admin') b.hidden = false;
     b.onclick = () => tab(b.dataset.tab);
   }

@@ -8,22 +8,27 @@ import { ics, mannschaftsName } from './spiele.js';
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
 //   pins:<team>   -> verschlüsselt: [{date, home, guest, code, pin}]
 //   log:<iso>:<email> -> Abrufprotokoll (90 Tage)
-//   stammdaten    -> {"mannschaften":[{"team":"Erwachsene","fuehrer":[{"name":"…","email":"…"}]}]}
-//                    Mannschaftsführer erhalten Zugang zu den Mannschaften, bei denen sie eingetragen sind.
-//                    "alle":[{"name","email"}] sehen alle Mannschaften (ohne Stammdaten-Bearbeitung).
+//   stammdaten    -> {"mitglieder":[{"name","email","rolle":"admin"|"mannschaftsfuehrer"|"spieler"}],
+//                     "mannschaften":[{"team":"Erwachsene","fuehrer":[{"name":"…","email":"…"}]}]}
+//                    Alle Mitglieder und eingetragenen Mannschaftsführer sehen alles (auch alle PINs).
+//                    Rolle "admin" (oder KV user:<email> {role:admin}) darf zusätzlich Stammdaten und Meldung ändern.
+//                    Ältere Stände mit "alle":[…] werden beim Laden als Mitglieder mit Rolle "spieler" übernommen.
 //   audit:<iso>:<email> -> Änderungsprotokoll der Stammdaten (365 Tage)
 //   spieler       -> verschlüsselt: {saison, qttr:{stichtage, spieler}, meldungen:{vorrunde, rueckrunde}} (vom lokalen Sync)
 //   spiele        -> öffentliche click-TT-Daten (Spielplan, Tabellen, Berichte, Bilanzen), täglich per Cron
 //   bericht:<meeting> -> zwischengespeicherter Spielbericht; lokal:<club> -> Spiellokale (30 Tage)
 //   kalender:token -> geheimer Teil der Kalender-Abo-Adresse /kalender/<token>.ics (ohne Access, nur öffentliche Termine)
 //   plan:<runde>  -> Meldungsentwurf des Admins: {gruppen:[{klasse, mannschaften:[{name, spieler}]}], geaendert, von}
+//   plan:<runde>:veroeffentlicht -> vom Admin veröffentlichter Stand des Entwurfs (für alle Mitglieder sichtbar)
 const LOG_TTL = 90 * 24 * 3600;
 const AUDIT_TTL = 365 * 24 * 3600;
+const ROLLEN = ['admin', 'mannschaftsfuehrer', 'spieler'];
 const EMAIL = /^[^\s@<>"']{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 async function ladeStammdaten(env) {
   const s = (await env.TT.get('stammdaten', 'json')) || {};
-  return { alle: s.alle || [], mannschaften: s.mannschaften || [] };
+  const mitglieder = s.mitglieder || (s.alle || []).map((p) => ({ ...p, rolle: 'spieler' }));
+  return { mitglieder, mannschaften: s.mannschaften || [] };
 }
 
 // Prüft und normalisiert die Stammdaten. Wirft bei ungültigen Eingaben einen lesbaren Fehler.
@@ -35,9 +40,17 @@ function pruefePerson(f, wo) {
 }
 
 export function pruefeStammdaten(eingabe) {
-  const alleRoh = eingabe?.alle ?? [];
-  if (!Array.isArray(alleRoh) || alleRoh.length > 20) throw new Error('Liste „Zugriff auf alle“ ist ungültig');
-  const alle = alleRoh.map((f) => pruefePerson(f, 'Zugriff auf alle'));
+  const roh = eingabe?.mitglieder ?? [];
+  if (!Array.isArray(roh) || roh.length > 200) throw new Error('Mitgliederliste ist ungültig oder zu lang (höchstens 200)');
+  const emails = new Set();
+  const mitglieder = roh.map((f) => {
+    const p = pruefePerson(f, 'Mitglieder');
+    if (emails.has(p.email)) throw new Error(`Mitglieder: E-Mail „${p.email}“ ist doppelt`);
+    emails.add(p.email);
+    const rolle = ROLLEN.includes(f?.rolle) ? f.rolle : null;
+    if (!rolle) throw new Error(`Mitglieder: Rolle für „${p.email}“ fehlt`);
+    return { ...p, rolle };
+  });
   const liste = eingabe && eingabe.mannschaften;
   if (!Array.isArray(liste) || liste.length > 50) throw new Error('Liste der Mannschaften fehlt oder ist zu lang');
   const gesehen = new Set();
@@ -49,7 +62,7 @@ export function pruefeStammdaten(eingabe) {
     const fuehrer = (Array.isArray(m.fuehrer) ? m.fuehrer : []).slice(0, 5).map((f) => pruefePerson(f, team));
     return { team, fuehrer };
   });
-  return { alle, mannschaften };
+  return { mitglieder, mannschaften };
 }
 
 const reply = (status, body) => new Response(JSON.stringify(body), {
@@ -133,14 +146,16 @@ export async function handle(request, env, deps = {}) {
   }
   const stamm = await ladeStammdaten(env);
   const eintrag = await env.TT.get(`user:${email}`, 'json');
-  const isAdmin = eintrag?.role === 'admin';
-  const ausStamm = stamm.mannschaften.filter((m) => m.fuehrer.some((f) => f.email === email)).map((m) => m.team);
+  const mitglied = stamm.mitglieder.find((m) => m.email === email);
+  // Admin: fest in KV (kann nicht über die Stammdaten ausgesperrt werden) oder Rolle "admin" in der Mitgliederliste.
+  const isAdmin = eintrag?.role === 'admin' || mitglied?.rolle === 'admin';
+  const istFuehrer = stamm.mannschaften.some((m) => m.fuehrer.some((f) => f.email === email));
+  const freigegeben = isAdmin || !!mitglied || istFuehrer || !!eintrag;
+  if (!freigegeben) return reply(403, { error: 'nicht freigegeben' });
   const alleTeams = async () => (await env.TT.list({ prefix: 'pins:' })).keys.map((k) => k.name.slice(5));
-  const siehtAlle = isAdmin || stamm.alle.some((f) => f.email === email);
-  const teams = siehtAlle ? await alleTeams()
-    : [...new Set([...(eintrag?.teams || []), ...ausStamm])];
-  if (!siehtAlle && !teams.length) return reply(403, { error: 'nicht freigegeben' });
-  const role = isAdmin ? 'admin' : siehtAlle ? 'alle' : 'captain';
+  // Ralfs Entscheidung (2026-12-07): alle freigeschalteten Mitglieder sehen alle Mannschaften inkl. Spielcodes und PINs.
+  const teams = await alleTeams();
+  const role = isAdmin ? 'admin' : 'mitglied';
 
   if (url.pathname === '/api/me') return reply(200, { email, role, teams });
 
@@ -156,17 +171,39 @@ export async function handle(request, env, deps = {}) {
     return reply(200, { ...(d?.qttr ? { ...d.qttr, saison: d.saison, stand: d.stand } : { stichtage: [], spieler: [] }), ttr });
   }
 
+  const gleicheHerkunft = () => request.headers.get('origin') === url.origin;
+
+  if (url.pathname === '/api/meldung/veroeffentlichen') {
+    if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+    if (!gleicheHerkunft()) return reply(403, { error: 'ungültige Herkunft' });
+    const runde = url.searchParams.get('runde') === 'rueckrunde' ? 'rueckrunde' : 'vorrunde';
+    if (request.method === 'POST') {
+      const plan = await env.TT.get(`plan:${runde}`, 'json');
+      if (!plan) return reply(409, { error: 'Bitte den Entwurf zuerst speichern' });
+      const pub = { ...plan, veroeffentlicht: new Date().toISOString(), veroeffentlichtVon: email };
+      await env.TT.put(`plan:${runde}:veroeffentlicht`, JSON.stringify(pub));
+      return reply(200, pub);
+    }
+    if (request.method === 'DELETE') {
+      await env.TT.delete(`plan:${runde}:veroeffentlicht`);
+      return reply(200, { ok: true });
+    }
+    return reply(405, { error: 'nicht erlaubt' });
+  }
+
   if (url.pathname === '/api/meldung') {
-    if (!siehtAlle) return reply(403, { error: 'nicht freigegeben' });
     const runde = url.searchParams.get('runde') === 'rueckrunde' ? 'rueckrunde' : 'vorrunde';
     if (request.method === 'GET') {
       const d = await ladeSpieler();
-      const plan = await env.TT.get(`plan:${runde}`, 'json');
+      const veroeffentlicht = await env.TT.get(`plan:${runde}:veroeffentlicht`, 'json');
+      // Mitglieder sehen nur den veröffentlichten Stand, Admins ihren Arbeitsentwurf.
+      const plan = isAdmin ? await env.TT.get(`plan:${runde}`, 'json') : veroeffentlicht;
       return reply(200, {
         runde, saison: d?.saison, stand: d?.stand,
         clicktt: d?.meldungen?.[runde] || null,
         vorrunde: runde === 'rueckrunde' ? d?.meldungen?.vorrunde || null : undefined,
         qttr: d?.qttr || null, plan, darfBearbeiten: isAdmin,
+        veroeffentlicht: veroeffentlicht ? { am: veroeffentlicht.veroeffentlicht, von: isAdmin ? veroeffentlicht.veroeffentlichtVon : undefined } : null,
       });
     }
     if (request.method === 'PUT') {
