@@ -88,6 +88,12 @@ test('Bilanzen nur für eigene Spieler, Doppel getrennt', () => {
   const tom = liste.find((s) => s.name === 'Test, Tom');
   assert.deepEqual([tom.einzel, tom.doppel], [{ s: 0, n: 1 }, { s: 0, n: 1 }]);
   assert.ok(!liste.some((s) => s.name.startsWith('Gegner')));
+  // Getrennt je Mannschaft: Jugend-Pokalspiel zählt nicht zu den Erwachsenen
+  const zwei = bilanzen([{ spiel: { ...spiel, team: 'Erwachsene' }, bericht: parseBericht(BERICHT) }, { spiel: { ...spiel, team: 'Jugend 15' }, bericht: parseBericht(BERICHT) }]);
+  const a2 = zwei.find((s) => s.name === 'Muster, Anna');
+  assert.deepEqual(a2.einzel, { s: 4, n: 0 });
+  assert.deepEqual(a2.proTeam['Erwachsene'].einzel, { s: 2, n: 0 });
+  assert.deepEqual(a2.proTeam['Jugend 15'].positionen, ['1']);
 });
 
 test('Automatischer Spielbericht mit HTML ohne Skript-Einschleusung', () => {

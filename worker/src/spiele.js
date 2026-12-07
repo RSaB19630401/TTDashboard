@@ -30,8 +30,11 @@ export function bilanzen(berichte) {
   const sp = new Map();
   const eintrag = (p, team) => {
     const k = p.person || p.name;
-    if (!sp.has(k)) sp.set(k, { name: p.name, person: p.person, mannschaften: new Set(), einzel: { s: 0, n: 0 }, doppel: { s: 0, n: 0 }, saetze: { s: 0, n: 0 }, positionen: new Set() });
-    const e = sp.get(k); e.mannschaften.add(team); return e;
+    const leer = () => ({ einzel: { s: 0, n: 0 }, doppel: { s: 0, n: 0 }, saetze: { s: 0, n: 0 }, positionen: new Set() });
+    if (!sp.has(k)) sp.set(k, { name: p.name, person: p.person, mannschaften: new Set(), ...leer(), proTeam: {} });
+    const e = sp.get(k); e.mannschaften.add(team);
+    e.proTeam[team] ||= leer();
+    return [e, e.proTeam[team]];
   };
   for (const { spiel, bericht } of berichte) {
     const seite = unsereSeite(spiel); if (!seite || !bericht || spiel.nichtAngetreten) continue;
@@ -42,15 +45,18 @@ export function bilanzen(berichte) {
       const [a, b] = (s.saetzeStand || '0:0').split(':').map(Number);
       for (const p of s[seite]) {
         if (p.club && p.club !== VEREIN.club) continue;
-        const e = eintrag(p, team);
-        const art = s.doppel ? e.doppel : e.einzel;
-        art[gewonnen ? 's' : 'n']++;
-        e.saetze.s += seite === 'heim' ? a : b; e.saetze.n += seite === 'heim' ? b : a;
-        if (!s.doppel) { const pos = s.paarung.split('-')[seite === 'heim' ? 0 : 1]; if (pos) e.positionen.add(pos); }
+        // Gesamtbilanz und Bilanz je Mannschaft (für den Mannschaftsfilter)
+        for (const e of eintrag(p, team)) {
+          const art = s.doppel ? e.doppel : e.einzel;
+          art[gewonnen ? 's' : 'n']++;
+          e.saetze.s += seite === 'heim' ? a : b; e.saetze.n += seite === 'heim' ? b : a;
+          if (!s.doppel) { const pos = s.paarung.split('-')[seite === 'heim' ? 0 : 1]; if (pos) e.positionen.add(pos); }
+        }
       }
     }
   }
-  return [...sp.values()].map((e) => ({ ...e, mannschaften: [...e.mannschaften].sort(), positionen: [...e.positionen].sort() }))
+  return [...sp.values()].map((e) => ({ ...e, mannschaften: [...e.mannschaften].sort(), positionen: [...e.positionen].sort(),
+    proTeam: Object.fromEntries(Object.entries(e.proTeam).map(([t, v]) => [t, { ...v, positionen: [...v.positionen].sort() }])) }))
     .sort((x, y) => (y.einzel.s - y.einzel.n) - (x.einzel.s - x.einzel.n) || x.name.localeCompare(y.name));
 }
 
