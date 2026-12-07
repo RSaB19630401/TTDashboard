@@ -127,6 +127,9 @@ test('Mannschaftsnamen und feste Reihenfolge', async () => {
   assert.equal(mannschaftsName('Jungen 15 Verbandsliga', 'TV Brühl'), 'Jugend 15');
   assert.equal(mannschaftsName('Jugend 15 Kreisklasse A', 'TV Brühl II'), 'Jugend 15 II');
   assert.equal(mannschaftsName('Jungen 19 Verbandsklasse Nord', 'TV Brühl'), 'Jugend 19');
+  assert.equal(mannschaftsName('Ju 15 Pok', 'TV Brühl'), 'Jugend 15');
+  assert.equal(mannschaftsName('Ju 19 Pok', 'TV Brühl'), 'Jugend 19');
+  assert.equal(mannschaftsName('E Kr Li', 'TV Brühl'), 'Erwachsene');
   const namen = ['Jugend 15 II', 'Erwachsene III', 'Jugend 15', 'Erwachsene', 'Jugend 19', 'Erwachsene IV', 'Erwachsene II'];
   assert.deepEqual(namen.sort((a, b) => mannschaftsRang(a) - mannschaftsRang(b)),
     ['Erwachsene', 'Erwachsene II', 'Erwachsene III', 'Erwachsene IV', 'Jugend 19', 'Jugend 15', 'Jugend 15 II']);

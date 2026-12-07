@@ -11,7 +11,8 @@ export const datumLang = (iso) => { const [y, m, d] = iso.split('-'); return `${
 // "Erwachsene Kreisliga" + "TV Brühl II" -> "Erwachsene II"; "Jungen 15 Verbandsliga" + "TV Brühl" -> "Jugend 15"
 export function mannschaftsName(liga, team) {
   const l = String(liga || '');
-  const m = l.match(/(?:Jugend|Jungen|Mädchen|Schüler)\D*(\d{2})/i);
+  // Auch Kurzformen wie im Pokal: "Ju 15 Pok", "Mä 13 Pok"
+  const m = l.match(/(?:^|\s)(?:Jugend|Jungen|Mädchen|Schüler|Ju|Mä|Sch)\.?\s*\D*?(\d{2})\b/i);
   const klasse = m ? 'Jugend ' + m[1] : 'Erwachsene';
   const nr = (String(team || '').match(/\s([IVX]+)$/) || [])[1];
   return nr && nr !== 'I' ? klasse + ' ' + nr : klasse;
