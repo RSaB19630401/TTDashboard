@@ -89,6 +89,51 @@ export function unsereNamen(spiel, einzel) {
   return seite ? [...new Set((einzel || []).flatMap((e) => e[seite].map((p) => p.name)))] : [];
 }
 
+// Einsatzübersicht einer Mannschaft: Spiele in Zeilen, Spieler (Einzel) bzw. Doppelpaarungen in Spalten,
+// Zelle = Spielverhältnis an diesem Spieltag. Spalten nach gespielter Position, Ersatzspieler (Stammmannschaft
+// laut meisten Einsätzen in den Bilanzen eine andere) rechts. Eigenständig, weil sie auch im Browser läuft.
+export function einsatzMatrix(spiele, team, bilanzen) {
+  const wir = (t) => t === 'TV Brühl' || String(t || '').indexOf('TV Brühl ') === 0;
+  const kurz = (n) => String(n).split(',')[0].trim();
+  const stamm = new Map();
+  for (const b of bilanzen || []) {
+    let best = null, max = -1;
+    for (const [t, v] of Object.entries(b.proTeam || {})) { const n = v.einzel.s + v.einzel.n + v.doppel.s + v.doppel.n; if (n > max) { max = n; best = t; } }
+    stamm.set(b.person || b.name, best);
+  }
+  const liste = (spiele || []).filter((x) => x.team === team && x.ergebnis).sort((a, b) => (a.datum + (a.zeit || '')).localeCompare(b.datum + (b.zeit || '')));
+  const zeilen = liste.map((x) => { const seite = wir(x.heim) ? 'heim' : 'gast'; return { datum: x.datum, gegner: seite === 'heim' ? x.gast : x.heim, kampflos: !!x.nichtAngetreten, seite, einzel: x.nichtAngetreten ? [] : x.einzel || [] }; });
+  const tabelle = (doppel) => {
+    const spalten = new Map();
+    const zellen = zeilen.map(() => new Map());
+    zeilen.forEach((z, i) => {
+      for (const e of z.einzel) {
+        if (!e.sieger || !!e.doppel !== doppel) continue;
+        const spieler = e[z.seite];
+        const key = spieler.map((p) => p.person || p.name).sort().join('+'); // gleiche Paarung in anderer Reihenfolge = gleiche Spalte
+        const name = doppel ? spieler.map((p) => kurz(p.name)).join(' / ') : spieler.map((p) => p.name).join(' / ');
+        const pos = parseInt(String(e.paarung).replace(/^D/i, '').split('-')[z.seite === 'heim' ? 0 : 1], 10) || 99;
+        if (!spalten.has(key)) spalten.set(key, { key, name, positionen: [], ersatz: false, stamm: null });
+        const sp = spalten.get(key); sp.positionen.push(pos);
+        const c = zellen[i].get(key) || { s: 0, n: 0 }; c[e.sieger === z.seite ? 's' : 'n']++; zellen[i].set(key, c);
+      }
+    });
+    for (const sp of spalten.values()) {
+      const teams = sp.key.split('+').map((k) => stamm.get(k)).filter(Boolean);
+      const fremd = teams.find((t) => t !== team);
+      sp.ersatz = !!fremd && !teams.includes(team); sp.stamm = sp.ersatz ? fremd : null;
+      const h = new Map(); for (const p of sp.positionen) h.set(p, (h.get(p) || 0) + 1);
+      sp.position = [...h].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+      sp.einsaetze = zellen.filter((m) => m.has(sp.key)).length;
+    }
+    const sortiert = [...spalten.values()].sort((a, b) => a.ersatz - b.ersatz || a.position - b.position || b.einsaetze - a.einsaetze || a.name.localeCompare(b.name));
+    const matrix = zellen.map((m) => sortiert.map((sp) => m.get(sp.key) || null));
+    const summe = sortiert.map((sp, j) => matrix.reduce((acc, r) => (r[j] ? { einsaetze: acc.einsaetze + 1, s: acc.s + r[j].s, n: acc.n + r[j].n } : acc), { einsaetze: 0, s: 0, n: 0 }));
+    return { spalten: sortiert.map(({ key, name, ersatz, stamm: st, position }) => ({ key, name, ersatz, stamm: st, position })), matrix, summe };
+  };
+  return { zeilen: zeilen.map(({ datum, gegner, kampflos }) => ({ datum, gegner, kampflos })), einzel: tabelle(false), doppel: tabelle(true) };
+}
+
 // Automatischer Spielbericht als Text und als HTML zum Einbetten in die Vereinsseite.
 export function spielbericht(spiel, bericht, kiProsa = null) {
   const seite = unsereSeite(spiel);

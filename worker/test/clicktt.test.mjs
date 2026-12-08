@@ -182,3 +182,21 @@ test('Erzählender Bericht: Ton nach Ergebnis, kampflos sachlich, nur echte Date
   assert.equal(erzaehlung({ ...spiel, ergebnis: '9:7' }, b).ueberschrift, sieg.ueberschrift, 'gleiche Eingabe, gleicher Text');
   assert.ok(spielbericht({ ...spiel, ergebnis: '9:7', gast: '<b>X</b>' }, b).prosa.html.includes('&lt;b&gt;X'));
 });
+
+test('Einsatzübersicht: Spalten nach Position, Ersatz rechts, Doppel getrennt', async () => {
+  const { einsatzMatrix } = await import('../src/spiele.js');
+  const P = (n) => ({ name: n, person: n });
+  const e = (paarung, doppel, uns, sieg) => ({ paarung, doppel, sieger: sieg ? 'heim' : 'gast', heim: uns.map(P), gast: uns.map(() => P('Gegner, G')) });
+  const spiele = [
+    { datum: '2026-10-01', heim: 'TV Brühl III', gast: 'SV A', ergebnis: '3:1', team: 'Erwachsene III', einzel: [e('D1-D1', true, ['B, b', 'A, a'], true), e('1-1', false, ['A, a'], true), e('2-2', false, ['B, b'], false), e('1-2', false, ['A, a'], true)] },
+    { datum: '2026-09-01', heim: 'SV B', gast: 'TV Brühl III', ergebnis: '1:1', team: 'Erwachsene III', einzel: [{ ...e('D1-D1', true, ['A, a', 'B, b'], true), heim: [P('X'), P('Y')], gast: [P('A, a'), P('B, b')], sieger: 'gast' }, { paarung: '2-1', doppel: false, sieger: 'heim', heim: [P('Z')], gast: [P('E, e')] }] },
+  ];
+  const bil = [{ name: 'E, e', person: 'E, e', proTeam: { 'Erwachsene IV': { einzel: { s: 5, n: 0 }, doppel: { s: 0, n: 0 } }, 'Erwachsene III': { einzel: { s: 0, n: 1 }, doppel: { s: 0, n: 0 } } } }];
+  const m = einsatzMatrix(spiele, 'Erwachsene III', bil);
+  assert.deepEqual(m.zeilen.map((z) => z.gegner), ['SV B', 'SV A']);
+  assert.deepEqual(m.einzel.spalten.map((s) => [s.name, s.ersatz]), [['A, a', false], ['B, b', false], ['E, e', true]]);
+  assert.deepEqual(m.einzel.matrix[1], [{ s: 2, n: 0 }, { s: 0, n: 1 }, null]);
+  assert.deepEqual(m.einzel.summe[0], { einsaetze: 1, s: 2, n: 0 });
+  assert.equal(m.doppel.spalten.length, 1, 'gleiche Paarung in anderer Reihenfolge ist eine Spalte');
+  assert.deepEqual(m.doppel.summe[0], { einsaetze: 2, s: 2, n: 0 });
+});

@@ -1,7 +1,7 @@
 // Mobile Oberfläche für Spielcodes und PINs. Daten kommen per /api/pins (nur eigene Mannschaften).
 import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
-import { mannschaftsName, mannschaftsRang, namenMarkieren } from './spiele.js';
+import { mannschaftsName, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
 const LOGIK = `const TOLERANZ = ${JSON.stringify(TOLERANZ)};
@@ -11,7 +11,8 @@ ${verschiebe.toString()}
 ${pruefe.toString()}
 ${mannschaftsName.toString()}
 ${mannschaftsRang.toString()}
-${namenMarkieren.toString()}`;
+${namenMarkieren.toString()}
+${einsatzMatrix.toString()}`;
 
 export const HTML = `<!doctype html>
 <html lang="de"><head>
@@ -70,7 +71,7 @@ th{font:600 13px Roboto,system-ui,sans-serif;color:#fff;background:var(--blau);p
 details.bericht{margin-top:8px}details.bericht summary{cursor:pointer;color:var(--blau);font-weight:600}
 .bericht table{font-size:13px;margin-top:6px}.bericht td small{color:var(--muted)}
 tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparent)}
-.scroll{overflow-x:auto;border-radius:18px}.scroll table{min-width:100%}td.rang{white-space:nowrap}
+.matrix{overflow:auto;max-height:75vh;border-radius:18px;border:1px solid var(--line)}.matrix{display:inline-block;max-width:100%}.matrix table{border-collapse:separate;border-spacing:0;min-width:0;width:auto}.matrix td.z{min-width:34px}.matrix th.dreh{vertical-align:bottom;padding:8px 4px;min-width:34px}.matrix th.dreh span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;display:inline-block}.matrix th.dreh.ersatz{background:#7d88b3}.matrix th.dreh small{font-weight:400}.matrix .fest{position:sticky;left:0;z-index:2;background:#fff;white-space:nowrap}.matrix thead th.fest{z-index:3;background:var(--blau)}.matrix td.z{text-align:center;white-space:nowrap}.matrix td.z.g{color:#2e7d32;font-weight:600}.matrix td.z.v{color:#c62828}.matrix tr.summe td{font-weight:700;border-top:2px solid var(--blau)}.matrix h4{margin:0}.scroll{overflow-x:auto;border-radius:18px}.scroll table{min-width:100%}td.rang{white-space:nowrap}
 .erzaehlung{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.erzaehlung h4{margin:0 0 4px;font:600 14px Roboto,system-ui,sans-serif;color:var(--muted)}.erzaehlung .titel{font:600 17px Roboto,system-ui,sans-serif;color:var(--blau);margin:4px 0}
 .abo{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 16px;margin:12px 0;font-size:14px}
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
@@ -371,7 +372,7 @@ function zeigeMeldung() {
 }
 
 // ---- Spiele, Tabellen, Bilanzen (öffentliche click-TT-Daten) ----
-const S = { daten: null, team: '', ansicht: 'kommend' };
+const S = { daten: null, team: '', ansicht: 'kommend', bilanzAnsicht: 'bilanz' };
 async function ladeSpiele() { if (!S.daten) S.daten = await fetch('/api/spiele').then(r => r.json()); }
 const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const tagText = (iso) => { const d = new Date(iso + 'T12:00:00'); return WT[d.getDay()] + ' ' + iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4); };
@@ -514,7 +515,12 @@ function zeigeBilanzen() {
   const liste = S.daten.bilanzen || [];
   wurzel.append(el('p', { class: 'meta', text: standText() + ' Berechnet aus den Spielberichten unserer Begegnungen (Punktspiele und Pokal).' }));
   if (!liste.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Bilanzen vorhanden.' })); return; }
-  const sel = teamFilter(wurzel, zeigeBilanzen, true); wurzel.append(el('div', { class: 'filter' }, sel));
+  const umsch = el('div', { class: 'umschalter' });
+  for (const [k, t] of [['bilanz', 'Bilanzen'], ['einsaetze', 'Einsätze']]) {
+    const b = el('button', { 'aria-pressed': String(S.bilanzAnsicht === k), text: t }); b.onclick = () => { S.bilanzAnsicht = k; zeigeBilanzen(); }; umsch.append(b);
+  }
+  const sel = teamFilter(wurzel, zeigeBilanzen, S.bilanzAnsicht === 'bilanz'); wurzel.append(el('div', { class: 'filter' }, umsch, sel));
+  if (S.bilanzAnsicht === 'einsaetze') return zeigeEinsaetze(wurzel);
   const qttr = new Map(((geladen.qttr || {}).spieler || []).map(s => [s.name, s]));
   const stichtag = ((geladen.qttr || {}).stichtage || [])[0];
   const ttrListe = ((geladen.qttr || {}).ttr || {}).spieler || [];
@@ -540,6 +546,29 @@ function zeigeBilanzen() {
       el('td', { class: 'zahl', text: b.einzel.s + ':' + b.einzel.n }), el('td', { class: 'zahl', text: b.doppel.s + ':' + b.doppel.n }), el('td', { class: 'zahl', text: b.saetze.s + ':' + b.saetze.n }), el('td', { class: 'zahl', text: wertText(w) })));
   }
   t.append(tb); wurzel.append(el('div', { class: 'scroll' }, t));
+}
+
+// Einsatzübersicht: Spiele in Zeilen, Spieler in Spalten (Namen gedreht), Zelle = Spielverhältnis des Spieltags
+function zeigeEinsaetze(wurzel) {
+  if (!S.team || S.team[0] === '#') { wurzel.append(el('p', { class: 'meta', text: 'Bitte oben eine Mannschaft wählen.' })); return; }
+  const m = einsatzMatrix(S.daten.spiele, S.team, S.daten.bilanzen);
+  if (!m.zeilen.length) { wurzel.append(el('p', { class: 'meta', text: 'Für diese Mannschaft gibt es noch keine gespielten Spiele.' })); return; }
+  const kurzDatum = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
+  for (const [titel, tab, art] of [['Einzel', m.einzel, 'Einsätze'], ['Doppel', m.doppel, 'Einsätze']]) {
+    wurzel.append(el('h4', { text: titel, style: 'margin:16px 0 6px' }));
+    if (!tab.spalten.length) { wurzel.append(el('p', { class: 'meta', text: 'Keine ' + titel + ' erfasst.' })); continue; }
+    const kopf = el('tr', {}, el('th', { class: 'fest', text: 'Spiel' }), ...tab.spalten.map(sp => el('th', { class: 'dreh' + (sp.ersatz ? ' ersatz' : ''), title: sp.name + (sp.ersatz ? ' (Ersatz aus ' + teamLabel(sp.stamm) + ')' : '') },
+      el('span', {}, document.createTextNode(sp.name), ...(sp.ersatz ? [el('small', { text: ' · ' + teamLabel(sp.stamm) })] : [])))));
+    const tb = el('tbody');
+    m.zeilen.forEach((z, i) => {
+      tb.append(el('tr', {}, el('td', { class: 'fest' }, document.createTextNode(kurzDatum(z.datum) + ' ' + z.gegner), ...(z.kampflos ? [el('div', { class: 'verm', text: 'kampflos' })] : [])),
+        ...tab.matrix[i].map(c => el('td', { class: 'z' + (c ? (c.s > c.n ? ' g' : c.s < c.n ? ' v' : '') : ''), text: c ? c.s + ':' + c.n : '' }))));
+    });
+    tb.append(el('tr', { class: 'summe' }, el('td', { class: 'fest', text: 'Summe' }), ...tab.summe.map(x => el('td', { class: 'z', title: x.einsaetze + ' ' + art }, document.createTextNode(x.s + ':' + x.n), el('div', { class: 'verm', text: x.einsaetze + '×' })))));
+    const t = el('table'); t.append(el('thead', {}, kopf), tb);
+    wurzel.append(el('div', { class: 'matrix' }, t));
+  }
+  wurzel.append(el('p', { class: 'meta', text: 'Spalten nach gespielter Position. Grau hinterlegte Spalten: Ersatzspieler aus einer anderen Mannschaft. Summe: Spielverhältnis und Zahl der Spieltage mit Einsatz.' }));
 }
 
 (async () => {
