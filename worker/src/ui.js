@@ -2,6 +2,7 @@
 import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
 import { mannschaftsName, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
+import { PLAETZE, turniereGruppieren, berichtText } from './turniere.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
 // Wrangler bündelt mit keepNames: esbuild setzt dann __name(...) in die Funktionen, die per toString() in die Seite wandern.
@@ -15,7 +16,10 @@ ${pruefe.toString()}
 ${mannschaftsName.toString()}
 ${mannschaftsRang.toString()}
 ${namenMarkieren.toString()}
-${einsatzMatrix.toString()}`;
+${einsatzMatrix.toString()}
+const PLAETZE = ${JSON.stringify(PLAETZE)};
+${turniereGruppieren.toString()}
+${berichtText.toString()}`;
 
 export const HTML = `<!doctype html>
 <html lang="de"><head>
@@ -79,6 +83,13 @@ tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparen
 .erzaehlung{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.erzaehlung h4{margin:0 0 4px;font:600 14px Roboto,system-ui,sans-serif;color:var(--muted)}.erzaehlung .titel{font:600 17px Roboto,system-ui,sans-serif;color:var(--blau);margin:4px 0}
 .abo{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 16px;margin:12px 0;font-size:14px}
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
+.turnier .tkopf{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.marke-i,.marke-e{font:600 12px "Open Sans",system-ui,sans-serif;padding:2px 8px;border-radius:10px;background:#e8ecf8;color:var(--blau)}.marke-e{background:#fff3e0;color:#b26a00}
+.platz{display:grid;grid-template-columns:2.6em 1fr auto;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);align-items:center}.platz:last-child{border-bottom:0}
+.medaille{font:700 13px Roboto,system-ui,sans-serif;text-align:center;border-radius:50%;width:2.4em;height:2.4em;display:grid;place-items:center;background:#eee}.m1{background:#f5d76e}.m2{background:#d7dbe0}.m3{background:#e3b38a}
+.klasse{font-size:13px;color:var(--muted)}button.stift{border:0;background:none;color:var(--blau);font-size:16px;cursor:pointer;padding:4px 8px}
+.formular .feld{display:block;font-size:13px;color:var(--muted);margin-top:10px}.formular input,.formular select{font:inherit;font-size:15px;padding:7px;width:100%;max-width:none;margin-top:3px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
+.formular .umschalter{margin-top:3px}.formular .feld[hidden],.formular input[hidden],button[hidden]{display:none}.zwei{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button.umrand{background:#fff;color:var(--blau);border:2px solid var(--blau)}button.umrand:hover{background:#eef1fb;color:var(--blau)}button.loeschen{background:#c62828}button:disabled{opacity:.5}
 @media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
 <header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div><button id="aktualisieren" type="button" title="Aus click-TT aktualisieren" aria-label="Aus click-TT aktualisieren" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button></div>
@@ -553,12 +564,13 @@ function zeigeTabellen() {
 function zeigeBilanzen() {
   const wurzel = document.getElementById('bilanzen'); wurzel.replaceChildren();
   const liste = S.daten.bilanzen || [];
-  wurzel.append(el('p', { class: 'meta', text: standText() + ' Berechnet aus den Spielberichten unserer Begegnungen (Punktspiele und Pokal).' }));
-  if (!liste.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Bilanzen vorhanden.' })); return; }
   const umsch = el('div', { class: 'umschalter' });
-  for (const [k, t] of [['bilanz', 'Bilanzen'], ['einsaetze', 'Einsätze']]) {
+  for (const [k, t] of [['bilanz', 'Bilanzen'], ['einsaetze', 'Einsätze'], ['turniere', 'Turniere']]) {
     const b = el('button', { 'aria-pressed': String(S.bilanzAnsicht === k), text: t }); b.onclick = () => { S.bilanzAnsicht = k; zeigeBilanzen(); }; umsch.append(b);
   }
+  if (S.bilanzAnsicht === 'turniere') return zeigeTurniere(wurzel, umsch);
+  wurzel.append(el('p', { class: 'meta', text: standText() + ' Berechnet aus den Spielberichten unserer Begegnungen (Punktspiele und Pokal).' }));
+  if (!liste.length) { wurzel.append(el('div', { class: 'filter' }, umsch), el('p', { class: 'meta', text: 'Noch keine Bilanzen vorhanden.' })); return; }
   const sel = teamFilter(wurzel, zeigeBilanzen, S.bilanzAnsicht === 'bilanz'); wurzel.append(el('div', { class: 'filter' }, umsch, sel));
   if (S.bilanzAnsicht === 'einsaetze') return zeigeEinsaetze(wurzel);
   const qttr = new Map(((geladen.qttr || {}).spieler || []).map(s => [s.name, s]));
@@ -586,6 +598,110 @@ function zeigeBilanzen() {
       el('td', { class: 'zahl', text: b.einzel.s + ':' + b.einzel.n }), el('td', { class: 'zahl', text: b.doppel.s + ':' + b.doppel.n }), el('td', { class: 'zahl', text: b.saetze.s + ':' + b.saetze.n }), el('td', { class: 'zahl', text: wertText(w) })));
   }
   t.append(tb); wurzel.append(el('div', { class: 'scroll' }, t));
+}
+
+
+// ---- Turniere (manuell erfasste Platzierungen für den Pressewart) ----
+// Alle tragen ein und ändern eigene Einträge, Admins alles (Server prüft das, "darf" kommt vom Server).
+const T = { daten: null, zeitraum: '30', art: '', bearbeiten: null, vorlage: null, meldung: '' };
+async function ladeTurniere() { T.daten = await fetch('/api/turniere').then(r => r.json()); }
+function turnierNamen() {
+  const kurz = (n) => { const [nach, vor] = String(n).split(',').map(x => x.trim()); return vor ? vor + ' ' + nach : nach; };
+  const namen = [...(S.daten?.bilanzen || []).map(b => b.name), ...((geladen.qttr || {}).spieler || []).map(s => s.name)];
+  return [...new Set(namen.map(kurz))].sort((a, b) => a.localeCompare(b));
+}
+async function zeigeTurniere(wurzel, umsch) {
+  if (!T.daten) { wurzel.append(el('div', { class: 'filter' }, umsch), el('p', { class: 'meta', text: 'Lade Turniere …' })); await ladeTurniere(); return zeigeBilanzen(); }
+  const zr = el('select', { 'aria-label': 'Zeitraum' }, new Option('Letzte 30 Tage', '30'), new Option('Letzte 3 Monate', '91'), new Option('Letzte 12 Monate', '365'), new Option('Alle', ''));
+  zr.value = T.zeitraum; zr.onchange = () => { T.zeitraum = zr.value; zeigeBilanzen(); };
+  const ar = el('select', { 'aria-label': 'Art' }, new Option('Intern + extern', ''), new Option('Nur intern', 'intern'), new Option('Nur extern', 'extern'));
+  ar.value = T.art; ar.onchange = () => { T.art = ar.value; zeigeBilanzen(); };
+  wurzel.append(el('div', { class: 'filter' }, umsch, zr, ar));
+  if (T.bearbeiten) return turnierFormular(wurzel);
+  const ab = T.zeitraum ? new Date(Date.now() - Number(T.zeitraum) * 864e5).toISOString().slice(0, 10) : '';
+  const liste = T.daten.eintraege.filter(e => e.datum >= ab && (!T.art || e.art === T.art));
+  const gruppen = turniereGruppieren(liste);
+  const neu = el('button', { class: 'haupt', style: 'margin:0', text: '+ Ergebnis eintragen' });
+  neu.onclick = () => { T.bearbeiten = { neu: true, ...(T.vorlage || { art: 'extern', wettbewerb: 'einzel', datum: new Date().toISOString().slice(0, 10) }) }; T.meldung = ''; zeigeBilanzen(); };
+  const kop = el('button', { class: 'klein umrand', text: 'Text für Bericht kopieren' });
+  kop.onclick = () => kopieren(berichtText(gruppen), kop); kop.disabled = !gruppen.length;
+  wurzel.append(el('div', { class: 'werkzeug' }, neu, kop));
+  if (T.meldung) wurzel.append(el('p', { class: 'ok', text: T.meldung }));
+  wurzel.append(el('p', { class: 'meta', text: 'Manuell eingetragene Platzierungen, neueste zuerst. Eigene Einträge lassen sich mit ✎ ändern.' }));
+  if (!gruppen.length) { wurzel.append(el('p', { class: 'meta', text: 'Im gewählten Zeitraum ist noch nichts eingetragen.' })); return; }
+  for (const g of gruppen) {
+    const karte = el('section', { class: 'team turnier' },
+      el('div', { class: 'tkopf' }, el('h3', { text: g.turnier }), el('span', { class: g.art === 'intern' ? 'marke-i' : 'marke-e', text: g.art })),
+      el('div', { class: 'meta', text: tagText(g.datum) + (g.ort ? ' · ' + g.ort : '') }));
+    for (const e of g.eintraege) {
+      const m = { '1.': ' m1', '2.': ' m2', '3.': ' m3' }[e.platz] || '';
+      const stift = e.darf ? el('button', { class: 'stift', title: 'Ändern', 'aria-label': 'Eintrag ändern', text: '✎' }) : el('span');
+      if (e.darf) stift.onclick = () => { T.bearbeiten = { ...e }; T.meldung = ''; zeigeBilanzen(); };
+      karte.append(el('div', { class: 'platz' }, el('div', { class: 'medaille' + m, text: e.platz.length > 6 ? e.platz.slice(0, 5) + '…' : e.platz, title: e.platz }),
+        el('div', {}, el('span', { class: 'spieler', text: e.wettbewerb === 'doppel' ? e.spieler + ' / ' + e.partner : e.spieler }),
+          el('div', { class: 'klasse', text: e.klasse + ' · ' + (e.wettbewerb === 'doppel' ? 'Doppel' : 'Einzel') + (T.daten.istAdmin && e.von ? ' · ' + e.von : '') })), stift));
+    }
+    wurzel.append(karte);
+  }
+}
+function turnierFormular(wurzel) {
+  const b = T.bearbeiten;
+  const feld = (label, inhalt, tag = 'label') => el(tag, { class: 'feld' }, document.createTextNode(label), inhalt);
+  const eingabe = (name, attrs = {}) => { const i = el('input', { name, ...attrs }); i.value = b[name] || ''; return i; };
+  const umschalt = (name, werte) => {
+    const u = el('div', { class: 'umschalter' });
+    for (const [w, t] of werte) { const k = el('button', { type: 'button', 'aria-pressed': String(b[name] === w), text: t }); k.onclick = () => { b[name] = w; for (const x of u.children) x.setAttribute('aria-pressed', String(x === k)); partnerZeile.hidden = b.wettbewerb !== 'doppel'; }; u.append(k); }
+    return u;
+  };
+  const namen = el('datalist', { id: 'tt-namen' }, ...turnierNamen().map(n => el('option', { value: n })));
+  const turnier = eingabe('turnier', { maxlength: '120', autocomplete: 'off', list: 'tt-turniere' });
+  const turniere = el('datalist', { id: 'tt-turniere' }, ...[...new Set(T.daten.eintraege.map(e => e.turnier))].map(n => el('option', { value: n })));
+  const datum = eingabe('datum', { type: 'date' }); const ort = eingabe('ort', { maxlength: '80' });
+  const klasse = eingabe('klasse', { maxlength: '60', placeholder: 'z. B. Jungen 15, Herren C, Mixed', list: 'tt-klassen' });
+  const klassen = el('datalist', { id: 'tt-klassen' }, ...[...new Set(T.daten.eintraege.map(e => e.klasse))].map(n => el('option', { value: n })));
+  const spieler = eingabe('spieler', { maxlength: '80', list: 'tt-namen', autocomplete: 'off', placeholder: 'Vorname Nachname' });
+  const partner = eingabe('partner', { maxlength: '80', list: 'tt-namen', autocomplete: 'off', placeholder: 'aus der Liste oder frei' });
+  const partnerZeile = feld('Partner (Liste oder frei)', partner); partnerZeile.hidden = b.wettbewerb !== 'doppel';
+  const platzWahl = el('select', {}, ...PLAETZE.map(p => new Option(p, p)), new Option('andere (Freitext)', '*'));
+  const platzFrei = eingabe('platz', { maxlength: '30', placeholder: 'z. B. 4. oder Achtelfinale' });
+  platzWahl.value = !b.platz ? '1.' : PLAETZE.includes(b.platz) ? b.platz : '*';
+  platzFrei.hidden = platzWahl.value !== '*'; if (platzWahl.value !== '*') platzFrei.value = '';
+  platzWahl.onchange = () => { platzFrei.hidden = platzWahl.value !== '*'; };
+  const hinweis = el('p', { class: 'meta' });
+  const daten = () => ({ turnier: turnier.value, datum: datum.value, ort: ort.value, art: b.art, wettbewerb: b.wettbewerb, klasse: klasse.value, spieler: spieler.value, partner: partner.value, platz: platzWahl.value === '*' ? platzFrei.value : platzWahl.value });
+  const senden = async (methode, pfad, body) => {
+    const r = await fetch(pfad, { method: methode, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status); return j;
+  };
+  const speichern = el('button', { class: 'haupt', text: 'Speichern' });
+  const weiteres = el('button', { class: 'haupt', text: 'Speichern + weiteres Ergebnis' });
+  const abbrechen = el('button', { class: 'klein umrand', text: 'Abbrechen' });
+  const loeschen = el('button', { class: 'klein loeschen', text: 'Löschen' }); loeschen.hidden = !!b.neu;
+  async function sichern(nochEins) {
+    const d = daten(); hinweis.className = 'meta'; hinweis.textContent = 'Speichere …';
+    try {
+      await senden(b.neu ? 'POST' : 'PUT', b.neu ? '/api/turniere' : '/api/turniere/' + b.id, d);
+      T.vorlage = { turnier: d.turnier, datum: d.datum, ort: d.ort, art: d.art, wettbewerb: d.wettbewerb, klasse: d.klasse };
+      await ladeTurniere();
+      if (nochEins) { T.bearbeiten = { neu: true, ...T.vorlage }; T.meldung = ''; zeigeBilanzen(); const h = document.querySelector('#bilanzen .formular .meta'); if (h) { h.className = 'ok'; h.textContent = 'Gespeichert. Nächstes Ergebnis zum selben Turnier:'; } return; }
+      T.bearbeiten = null; T.meldung = 'Gespeichert.';
+      if (d.datum < new Date(Date.now() - Number(T.zeitraum || 0) * 864e5).toISOString().slice(0, 10) && T.zeitraum) T.zeitraum = '';
+      zeigeBilanzen();
+    } catch (e) { hinweis.className = 'fehler'; hinweis.textContent = e.message; }
+  }
+  speichern.onclick = () => sichern(false); weiteres.onclick = () => sichern(true); weiteres.hidden = !b.neu;
+  abbrechen.onclick = () => { T.bearbeiten = null; zeigeBilanzen(); };
+  loeschen.onclick = async () => {
+    if (loeschen.dataset.sicher !== '1') { loeschen.dataset.sicher = '1'; loeschen.textContent = 'Wirklich löschen?'; return; }
+    try { await senden('DELETE', '/api/turniere/' + b.id); await ladeTurniere(); T.bearbeiten = null; T.meldung = 'Eintrag gelöscht.'; zeigeBilanzen(); } catch (e) { hinweis.className = 'fehler'; hinweis.textContent = e.message; }
+  };
+  wurzel.append(el('section', { class: 'team formular' }, el('h3', { text: b.neu ? 'Ergebnis eintragen' : 'Ergebnis ändern' }), namen, turniere, klassen,
+    feld('Turnier', turnier), el('div', { class: 'zwei' }, feld('Datum', datum), feld('Ort', ort)),
+    el('div', { class: 'zwei' }, feld('Art', umschalt('art', [['intern', 'intern'], ['extern', 'extern']]), 'div'), feld('Wettbewerb', umschalt('wettbewerb', [['einzel', 'Einzel'], ['doppel', 'Doppel']]), 'div')),
+    feld('Klasse', klasse), el('div', { class: 'zwei' }, feld('Spieler (TV Brühl)', spieler), partnerZeile),
+    feld('Platzierung', platzWahl), platzFrei, hinweis,
+    el('div', { class: 'werkzeug' }, speichern, weiteres, abbrechen, loeschen)));
+  if (b.neu && !turnier.value) turnier.focus();
 }
 
 // Einsatzübersicht: Spiele in Zeilen, Spieler in Spalten (Namen gedreht), Zelle = Spielverhältnis des Spieltags

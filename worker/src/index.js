@@ -4,6 +4,7 @@ import { HTML } from './ui.js';
 import { ICON_PNG } from './icon.js';
 import { abrufen } from './abruf.js';
 import { ics, mannschaftsName } from './spiele.js';
+import { pruefeTurnierEintrag, MAX_EINTRAEGE } from './turniere.js';
 
 // KV-Schema (Namespace TT):
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
@@ -20,6 +21,8 @@ import { ics, mannschaftsName } from './spiele.js';
 //   bericht:<meeting> -> zwischengespeicherter Spielbericht; lokal:<club> -> Spiellokale (30 Tage)
 //   kalender:token -> geheimer Teil der Kalender-Abo-Adresse /kalender/<token>.ics (ohne Access, nur öffentliche Termine)
 //   plan:<runde>  -> Meldungsentwurf des Admins: {gruppen:[{klasse, mannschaften:[{name, spieler}]}], geaendert, von}
+//   turniere      -> manuell erfasste Turnierplatzierungen: [{id, turnier, datum, ort, art, wettbewerb, klasse, spieler, partner, platz, von, angelegt, geaendert?}]
+//                    alle Freigeschalteten tragen ein und ändern eigene Einträge, Admins alles (Ralf 2026-12-09)
 //   plan:<runde>:veroeffentlicht -> vom Admin veröffentlichter Stand des Entwurfs (für alle Mitglieder sichtbar)
 const LOG_TTL = 90 * 24 * 3600;
 const AUDIT_TTL = 365 * 24 * 3600;
@@ -230,6 +233,42 @@ export async function handle(request, env, deps = {}) {
       return reply(200, { ok: true });
     }
     return reply(405, { error: 'nicht erlaubt' });
+  }
+
+  // Turnierergebnisse: lesen alle, eintragen alle, ändern/löschen eigene Einträge, Admins alles.
+  const turnierPfad = url.pathname.match(/^\/api\/turniere(?:\/([a-f0-9-]{36}))?$/);
+  if (turnierPfad) {
+    const id = turnierPfad[1];
+    const liste = (await env.TT.get('turniere', 'json')) || [];
+    const fuerAnzeige = (e) => ({ ...e, von: isAdmin ? e.von : undefined, geaendertVon: isAdmin ? e.geaendertVon : undefined, darf: isAdmin || e.von === email });
+    if (request.method === 'GET' && !id) return reply(200, { eintraege: liste.map(fuerAnzeige), istAdmin: isAdmin });
+    if (!gleicheHerkunft() || (request.method !== 'DELETE' && !(request.headers.get('content-type') || '').startsWith('application/json'))) {
+      return reply(403, { error: 'ungültige Herkunft' });
+    }
+    if (request.method === 'POST' && !id) {
+      if (liste.length >= MAX_EINTRAEGE) return reply(409, { error: 'Zu viele Einträge' });
+      let e;
+      try { e = pruefeTurnierEintrag(await request.json()); } catch (err) { return reply(400, { error: err.message }); }
+      const neu = { id: crypto.randomUUID(), ...e, von: email, angelegt: new Date().toISOString() };
+      liste.push(neu);
+      await env.TT.put('turniere', JSON.stringify(liste));
+      return reply(200, fuerAnzeige(neu));
+    }
+    if (!id) return reply(405, { error: 'nicht erlaubt' });
+    const i = liste.findIndex((e) => e.id === id);
+    if (i < 0) return reply(404, { error: 'Eintrag nicht gefunden' });
+    if (!isAdmin && liste[i].von !== email) return reply(403, { error: 'Nur eigene Einträge ändern' });
+    const alt = liste[i];
+    if (request.method === 'PUT') {
+      let e;
+      try { e = pruefeTurnierEintrag(await request.json()); } catch (err) { return reply(400, { error: err.message }); }
+      liste[i] = { ...alt, ...e, geaendert: new Date().toISOString(), geaendertVon: email };
+    } else if (request.method === 'DELETE') {
+      liste.splice(i, 1);
+    } else return reply(405, { error: 'nicht erlaubt' });
+    await env.TT.put('turniere', JSON.stringify(liste));
+    await env.TT.put(`audit:${new Date().toISOString()}:${email}`, JSON.stringify({ turnier: { vorher: alt, nachher: request.method === 'PUT' ? liste[i] : null } }), { expirationTtl: AUDIT_TTL });
+    return reply(200, request.method === 'PUT' ? fuerAnzeige(liste[i]) : { ok: true });
   }
 
   if (url.pathname === '/api/spiele' && request.method === 'GET') {
