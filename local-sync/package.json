@@ -15,7 +15,8 @@
     "pindienst-einrichten": "node pindienst-einrichten.mjs",
     "test": "node --test lib/*.test.mjs",
     "mytt-erkunden": "node mytt-erkunden.mjs",
-    "ttr": "node ttr.mjs"
+    "ttr": "node ttr.mjs",
+    "turniere-erkunden": "node turniere-erkunden.mjs"
   },
   "dependencies": {
     "@napi-rs/keyring": "1.3.0",
