@@ -287,8 +287,17 @@ async function ladeMeldung(runde) {
   M.basis = basis ? basis.gruppen : null;
   M.quelle = basis ? basis.quelle : '';
   M.entwurf = M.daten.plan ? kopieTief(M.daten.plan.gruppen) : (basis ? kopieTief(basis.gruppen) : null);
+  // Gespeicherte Entwürfe tragen die Q-TTR vom Zeitpunkt des Speicherns: beim Laden auf den Stichtag der Runde aktualisieren.
+  M.qttrAktualisiert = 0;
+  if (M.daten.plan && M.entwurf) for (const g of M.entwurf) for (const t of g.mannschaften) for (const sp of t.spieler) {
+    const w = qttrZumStichtag(sp.name, runde);
+    if (w.qttr == null || (w.vorlaeufig && runde !== 'rueckrunde')) continue;
+    if (sp.qttr !== w.qttr) M.qttrAktualisiert++;
+    sp.qttr = w.qttr; sp.wenigEinsaetze = !!w.wenigEinsaetze;
+  }
   M.klasse = M.entwurf && M.entwurf[0] ? M.entwurf[0].klasse : null;
-  M.hinweis = ''; zeigeMeldung();
+  M.hinweis = M.qttrAktualisiert ? M.qttrAktualisiert + ' Q-TTR-Wert(e) im Entwurf auf den Stichtag der Runde aktualisiert' + (M.daten.darfBearbeiten ? ' (wird mit dem nächsten Speichern übernommen).' : '.') : '';
+  zeigeMeldung();
 }
 function zeigeMeldung() {
   const wurzel = document.getElementById('meldung'); wurzel.replaceChildren();
