@@ -4,7 +4,10 @@ import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js'
 import { mannschaftsName, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
-const LOGIK = `const TOLERANZ = ${JSON.stringify(TOLERANZ)};
+// Wrangler bündelt mit keepNames: esbuild setzt dann __name(...) in die Funktionen, die per toString() in die Seite wandern.
+// Im Browser gibt es __name nicht, deshalb hier ein Ersatz (sonst bricht z. B. die Einsatzübersicht still ab).
+const LOGIK = `var __name = (f) => f;
+const TOLERANZ = ${JSON.stringify(TOLERANZ)};
 ${lesePosition.toString()}
 const kopie = ${kopie.toString()};
 ${verschiebe.toString()}
