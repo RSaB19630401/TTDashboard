@@ -5,6 +5,7 @@ import { ICON_PNG } from './icon.js';
 import { abrufen } from './abruf.js';
 import { ics, mannschaftsName } from './spiele.js';
 import { pruefeTurnierEintrag, MAX_EINTRAEGE } from './turniere.js';
+import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
 
 // KV-Schema (Namespace TT):
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
@@ -23,6 +24,8 @@ import { pruefeTurnierEintrag, MAX_EINTRAEGE } from './turniere.js';
 //   plan:<runde>  -> Meldungsentwurf des Admins: {gruppen:[{klasse, mannschaften:[{name, spieler}]}], geaendert, von}
 //   turniere      -> manuell erfasste Turnierplatzierungen: [{id, turnier, datum, ort, art, wettbewerb, klasse, spieler, partner, platz, von, angelegt, geaendert?}]
 //                    alle Freigeschalteten tragen ein und ändern eigene Einträge, Admins alles (Ralf 2026-12-09)
+//   videos        -> Lehrvideos (Reiter Training): [{id, titel, beschreibung, kategorie, url, faehigkeiten, quelle?, von?, angelegt?, geaendert?}]
+//                    fehlt der Schlüssel, gilt START_VIDEOS (einmalige Kopie aus TT-Training); lesen alle, pflegen nur Admins (Ralf 2026-12-09)
 //   plan:<runde>:veroeffentlicht -> vom Admin veröffentlichter Stand des Entwurfs (für alle Mitglieder sichtbar)
 const LOG_TTL = 90 * 24 * 3600;
 const AUDIT_TTL = 365 * 24 * 3600;
@@ -139,7 +142,8 @@ export async function handle(request, env, deps = {}) {
     // Seite selbst enthält keine Daten; Zugriff regelt Cloudflare Access, Daten prüft /api.
     return new Response(HTML, { headers: {
       'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'",
+      // frame-src: Lehrvideos laufen erst nach Klick im datensparsamen YouTube-Player (youtube-nocookie.com).
+      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com",
       'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
     } });
   }
@@ -269,6 +273,41 @@ export async function handle(request, env, deps = {}) {
     await env.TT.put('turniere', JSON.stringify(liste));
     await env.TT.put(`audit:${new Date().toISOString()}:${email}`, JSON.stringify({ turnier: { vorher: alt, nachher: request.method === 'PUT' ? liste[i] : null } }), { expirationTtl: AUDIT_TTL });
     return reply(200, request.method === 'PUT' ? fuerAnzeige(liste[i]) : { ok: true });
+  }
+
+  // Lehrvideos: lesen alle, anlegen/ändern/löschen nur Admins.
+  const videoPfad = url.pathname.match(/^\/api\/videos(?:\/([A-Za-z0-9-]{3,36}))?$/);
+  if (videoPfad) {
+    const id = videoPfad[1];
+    const liste = (await env.TT.get('videos', 'json')) || START_VIDEOS.map((v) => ({ ...v }));
+    if (request.method === 'GET' && !id) return reply(200, { videos: liste, istAdmin: isAdmin });
+    if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+    if (!gleicheHerkunft() || (request.method !== 'DELETE' && !(request.headers.get('content-type') || '').startsWith('application/json'))) {
+      return reply(403, { error: 'ungültige Herkunft' });
+    }
+    let alt = null, neu = null;
+    if (request.method === 'POST' && !id) {
+      if (liste.length >= MAX_VIDEOS) return reply(409, { error: 'Zu viele Videos' });
+      let v;
+      try { v = pruefeVideo(await request.json()); } catch (err) { return reply(400, { error: err.message }); }
+      neu = { id: crypto.randomUUID(), ...v, von: email, angelegt: new Date().toISOString() };
+      liste.push(neu);
+    } else {
+      if (!id) return reply(405, { error: 'nicht erlaubt' });
+      const i = liste.findIndex((v) => v.id === id);
+      if (i < 0) return reply(404, { error: 'Video nicht gefunden' });
+      alt = liste[i];
+      if (request.method === 'PUT') {
+        let v;
+        try { v = pruefeVideo(await request.json()); } catch (err) { return reply(400, { error: err.message }); }
+        neu = liste[i] = { ...alt, ...v, geaendert: new Date().toISOString(), geaendertVon: email };
+      } else if (request.method === 'DELETE') {
+        liste.splice(i, 1);
+      } else return reply(405, { error: 'nicht erlaubt' });
+    }
+    await env.TT.put('videos', JSON.stringify(liste));
+    await env.TT.put(`audit:${new Date().toISOString()}:${email}`, JSON.stringify({ video: { vorher: alt, nachher: neu } }), { expirationTtl: AUDIT_TTL });
+    return reply(200, neu || { ok: true });
   }
 
   if (url.pathname === '/api/spiele' && request.method === 'GET') {

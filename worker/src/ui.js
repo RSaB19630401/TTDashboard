@@ -3,6 +3,7 @@ import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
 import { mannschaftsName, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
 import { PLAETZE, turniereGruppieren, berichtText } from './turniere.js';
+import { KATEGORIEN, FAEHIGKEITEN, youtubeInfo, videosSortieren } from './videos.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
 // Wrangler bündelt mit keepNames: esbuild setzt dann __name(...) in die Funktionen, die per toString() in die Seite wandern.
@@ -19,7 +20,11 @@ ${namenMarkieren.toString()}
 ${einsatzMatrix.toString()}
 const PLAETZE = ${JSON.stringify(PLAETZE)};
 ${turniereGruppieren.toString()}
-${berichtText.toString()}`;
+${berichtText.toString()}
+const KATEGORIEN = ${JSON.stringify(KATEGORIEN)};
+const FAEHIGKEITEN = ${JSON.stringify(FAEHIGKEITEN)};
+${youtubeInfo.toString()}
+${videosSortieren.toString()}`;
 
 export const HTML = `<!doctype html>
 <html lang="de"><head>
@@ -90,11 +95,14 @@ tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparen
 .formular .feld{display:block;font-size:13px;color:var(--muted);margin-top:10px}.formular input,.formular select{font:inherit;font-size:15px;padding:7px;width:100%;max-width:none;margin-top:3px;border:1px solid var(--line);border-radius:5px;background:var(--flaeche);color:var(--fg)}
 .formular .umschalter{margin-top:3px}.formular .feld[hidden],.formular input[hidden],button[hidden]{display:none}.zwei{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 button.umrand{background:#fff;color:var(--blau);border:2px solid var(--blau)}button.umrand:hover{background:#eef1fb;color:var(--blau)}button.loeschen{background:#c62828}button:disabled{opacity:.5}
+.filter input[type=search]{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:5px;flex:1 1 160px;min-width:0}.video{padding:14px 16px}.video h3{margin:0}.vkopf{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.spieler-rahmen{position:relative;width:100%;aspect-ratio:16/9;margin-top:10px;border-radius:12px;overflow:hidden;background:#000}.spieler-rahmen iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.schlagworte{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.schlagwort{font:600 12px "Open Sans",system-ui,sans-serif;padding:2px 8px;border-radius:10px;background:#e8ecf8;color:var(--blau)}.vknoepfe{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.vknoepfe a{font-size:14px}
+.formular textarea{font:inherit;font-size:15px;padding:7px;width:100%;margin-top:3px;border:1px solid var(--line);border-radius:5px;min-height:60px}.wahl{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.wahl button{font-size:13px;padding:4px 10px;border-radius:14px;border:1px solid var(--blau);background:#fff;color:var(--blau)}.wahl button[aria-pressed=true]{background:var(--blau);color:#fff}
 @media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
 <header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div><button id="aktualisieren" type="button" title="Aus click-TT aktualisieren" aria-label="Aus click-TT aktualisieren" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button></div>
 <div id="abrufstatus" class="meta" hidden></div>
-<nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">TTR</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
+<nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">TTR</button><button data-tab="training" aria-pressed="false">Training</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
 <select id="team" aria-label="Mannschaft" hidden></select></div></header>
 <main id="spiele"></main>
 <main id="tabellen" hidden></main>
@@ -103,6 +111,7 @@ button.umrand{background:#fff;color:var(--blau);border:2px solid var(--blau)}but
 <main id="stammdaten" hidden></main>
 <main id="qttr" hidden></main>
 <main id="meldung" hidden></main>
+<main id="training" hidden></main>
 <footer>TV Brühl 1912 e.V. · Abteilung Tischtennis · nur für den internen Gebrauch</footer>
 <script>
 const heute = new Date(); heute.setHours(0,0,0,0);
@@ -190,7 +199,7 @@ function zeigeStamm() {
   };
   wurzel.append(speichern, hinweis);
 }
-const BEREICHE = ['spiele', 'tabellen', 'bilanzen', 'liste', 'stammdaten', 'qttr', 'meldung'];
+const BEREICHE = ['spiele', 'tabellen', 'bilanzen', 'liste', 'stammdaten', 'qttr', 'meldung', 'training'];
 const geladen = {};
 async function tab(name) {
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed', b.dataset.tab === name);
@@ -201,6 +210,7 @@ async function tab(name) {
   if (name === 'bilanzen' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeBilanzen(); }
   if (name === 'qttr') { if (!geladen.qttr) geladen.qttr = await fetch('/api/qttr').then(r => r.json()); await ladeSpiele(); zeigeQttr(); }
   if (name === 'meldung' && !geladen.meldung) { await ladeMeldung('vorrunde'); }
+  if (name === 'training') zeigeTraining();
 }
 const el = (tag, attrs = {}, ...kinder) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v); } e.append(...kinder); return e; };
 const datumDE = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(2, 4) : '';
@@ -734,6 +744,107 @@ function zeigeEinsaetze(wurzel) {
     wurzel.append(el('div', { class: 'matrix' }, t));
   }
   wurzel.append(el('p', { class: 'meta', text: 'Spalten nach gespielter Position. Grau hinterlegte Spalten: Ersatzspieler aus einer anderen Mannschaft. Summe: Spielverhältnis und Zahl der Spieltage mit Einsatz.' }));
+}
+
+// ---- Training: Lehrvideos (einmalig aus TT-Training übernommen, Pflege nur durch Admins) ----
+// Fremde YouTube-Videos werden nur verlinkt bzw. nach Klick im datensparsamen Player (youtube-nocookie) abgespielt.
+const V = { daten: null, kategorie: '', faehigkeit: '', suche: '', bearbeiten: null, meldung: '', offen: null };
+async function ladeVideos() { V.daten = await fetch('/api/videos').then(r => r.json()); }
+async function zeigeTraining() {
+  const wurzel = document.getElementById('training'); wurzel.replaceChildren();
+  if (!V.daten) { wurzel.append(el('p', { class: 'meta', text: 'Lade Lehrvideos …' })); await ladeVideos(); return zeigeTraining(); }
+  if (V.bearbeiten) return videoFormular(wurzel);
+  const alle = videosSortieren(V.daten.videos || []);
+  const ka = el('select', { 'aria-label': 'Kategorie' }, new Option('Alle Kategorien', ''), ...KATEGORIEN.filter(k => alle.some(v => v.kategorie === k)).map(k => new Option(k, k)));
+  ka.value = V.kategorie; ka.onchange = () => { V.kategorie = ka.value; zeigeTraining(); };
+  const vorhanden = [...new Set(alle.flatMap(v => v.faehigkeiten || []))].sort((a, b) => a.localeCompare(b, 'de'));
+  const fa = el('select', { 'aria-label': 'Fähigkeit' }, new Option('Alle Fähigkeiten', ''), ...vorhanden.map(f => new Option(f, f)));
+  fa.value = V.faehigkeit; fa.onchange = () => { V.faehigkeit = fa.value; zeigeTraining(); };
+  const su = el('input', { type: 'search', placeholder: 'Suchen …', 'aria-label': 'Suchen' }); su.value = V.suche;
+  su.oninput = () => { V.suche = su.value; zeigeListe(); };
+  wurzel.append(el('div', { class: 'filter' }, ka, fa, su));
+  if (V.daten.istAdmin) {
+    const neu = el('button', { class: 'haupt', style: 'margin:0', text: '+ Video hinzufügen' });
+    neu.onclick = () => { V.bearbeiten = { neu: true, kategorie: V.kategorie || 'Technik', faehigkeiten: [] }; V.meldung = ''; zeigeTraining(); };
+    wurzel.append(el('div', { class: 'werkzeug' }, neu));
+  }
+  if (V.meldung) wurzel.append(el('p', { class: 'ok', text: V.meldung }));
+  const box = el('div'); wurzel.append(box);
+  wurzel.append(el('p', { class: 'meta', text: 'Die Videos liegen bei YouTube. Der Player wird erst beim Klick auf „Abspielen“ geladen; erst dann erhält YouTube Daten.' }));
+  function zeigeListe() {
+    box.replaceChildren();
+    const q = V.suche.trim().toLowerCase();
+    const liste = alle.filter(v => (!V.kategorie || v.kategorie === V.kategorie) && (!V.faehigkeit || (v.faehigkeiten || []).includes(V.faehigkeit))
+      && (!q || (v.titel + ' ' + (v.beschreibung || '') + ' ' + (v.faehigkeiten || []).join(' ')).toLowerCase().includes(q)));
+    if (!liste.length) { box.append(el('p', { class: 'meta', text: alle.length ? 'Keine Videos zu dieser Auswahl.' : 'Noch keine Lehrvideos vorhanden.' })); return; }
+    let kat = null;
+    for (const v of liste) {
+      if (v.kategorie !== kat && !V.kategorie) { kat = v.kategorie; box.append(el('h3', { text: kat + ' (' + liste.filter(x => x.kategorie === kat).length + ')', style: 'margin:18px 0 6px' })); }
+      box.append(videoKarte(v));
+    }
+  }
+  zeigeListe();
+}
+function videoKarte(v) {
+  const yt = youtubeInfo(v.url);
+  const kopf = el('div', { class: 'vkopf' }, el('h3', { text: v.titel }));
+  const karte = el('section', { class: 'team video' }, kopf);
+  if (V.daten.istAdmin) { const s = el('button', { class: 'stift', title: 'Ändern', 'aria-label': 'Video ändern', text: '✎' }); s.onclick = () => { V.bearbeiten = { ...v, faehigkeiten: [...(v.faehigkeiten || [])] }; V.meldung = ''; zeigeTraining(); }; kopf.append(s); }
+  if (v.beschreibung && v.beschreibung !== v.titel) karte.append(el('div', { class: 'meta', text: v.beschreibung }));
+  if ((v.faehigkeiten || []).length) karte.append(el('div', { class: 'schlagworte' }, ...v.faehigkeiten.map(f => el('span', { class: 'schlagwort', text: f }))));
+  const knoepfe = el('div', { class: 'vknoepfe' });
+  const rahmen = el('div', { class: 'spieler-rahmen' });
+  const spielen = () => {
+    rahmen.replaceChildren(el('iframe', { src: 'https://www.youtube-nocookie.com/embed/' + yt.id + '?autoplay=1&rel=0' + (yt.start ? '&start=' + yt.start : ''), title: v.titel,
+      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: '', referrerpolicy: 'strict-origin-when-cross-origin' }));
+    knoepfe.before(rahmen); ab.textContent = 'Schließen'; V.offen = v.id;
+  };
+  const ab = el('button', { class: 'klein', text: '▶ Abspielen' });
+  if (yt) ab.onclick = () => { if (rahmen.isConnected) { rahmen.remove(); ab.textContent = '▶ Abspielen'; V.offen = null; } else spielen(); };
+  knoepfe.append(...(yt ? [ab] : []), el('a', { href: v.url, target: '_blank', rel: 'noopener', text: yt ? 'Auf YouTube öffnen' : 'Video öffnen' }));
+  karte.append(knoepfe);
+  return karte;
+}
+function videoFormular(wurzel) {
+  const b = V.bearbeiten;
+  const feld = (label, inhalt, tag = 'label') => el(tag, { class: 'feld' }, document.createTextNode(label), inhalt);
+  const titel = el('input', { maxlength: '120', autocomplete: 'off' }); titel.value = b.titel || '';
+  const url = el('input', { type: 'url', maxlength: '500', placeholder: 'https://www.youtube.com/watch?v=…' }); url.value = b.url || '';
+  const beschreibung = el('textarea', { maxlength: '500' }); beschreibung.value = b.beschreibung || '';
+  const kategorie = el('select', {}, ...KATEGORIEN.map(k => new Option(k, k))); kategorie.value = b.kategorie || 'Technik';
+  const wahl = el('div', { class: 'wahl' });
+  const namen = [...new Set([...FAEHIGKEITEN, ...(b.faehigkeiten || [])])];
+  for (const f of namen) {
+    const k = el('button', { type: 'button', 'aria-pressed': String((b.faehigkeiten || []).includes(f)), text: f });
+    k.onclick = () => { const an = k.getAttribute('aria-pressed') !== 'true'; k.setAttribute('aria-pressed', String(an)); };
+    wahl.append(k);
+  }
+  const hinweis = el('p', { class: 'meta' });
+  url.oninput = () => { hinweis.className = 'meta'; hinweis.textContent = url.value && !youtubeInfo(url.value) ? 'Kein YouTube-Link erkannt: Das Video wird dann nur verlinkt, nicht eingebettet.' : ''; };
+  const senden = async (methode, pfad, body) => {
+    const r = await fetch(pfad, { method: methode, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status); return j;
+  };
+  const speichern = el('button', { class: 'haupt', text: 'Speichern' });
+  const abbrechen = el('button', { class: 'klein umrand', text: 'Abbrechen' });
+  const loeschen = el('button', { class: 'klein loeschen', text: 'Löschen' }); loeschen.hidden = !!b.neu;
+  speichern.onclick = async () => {
+    const d = { titel: titel.value, url: url.value, beschreibung: beschreibung.value, kategorie: kategorie.value,
+      faehigkeiten: [...wahl.children].filter(x => x.getAttribute('aria-pressed') === 'true').map(x => x.textContent) };
+    hinweis.className = 'meta'; hinweis.textContent = 'Speichere …';
+    try { await senden(b.neu ? 'POST' : 'PUT', b.neu ? '/api/videos' : '/api/videos/' + b.id, d); await ladeVideos(); V.bearbeiten = null; V.meldung = 'Gespeichert.'; zeigeTraining(); }
+    catch (e) { hinweis.className = 'fehler'; hinweis.textContent = e.message; }
+  };
+  abbrechen.onclick = () => { V.bearbeiten = null; zeigeTraining(); };
+  loeschen.onclick = async () => {
+    if (loeschen.dataset.sicher !== '1') { loeschen.dataset.sicher = '1'; loeschen.textContent = 'Wirklich löschen?'; return; }
+    try { await senden('DELETE', '/api/videos/' + b.id); await ladeVideos(); V.bearbeiten = null; V.meldung = 'Video gelöscht.'; zeigeTraining(); } catch (e) { hinweis.className = 'fehler'; hinweis.textContent = e.message; }
+  };
+  wurzel.append(el('section', { class: 'team formular' }, el('h3', { text: b.neu ? 'Lehrvideo hinzufügen' : 'Lehrvideo ändern' }),
+    feld('Titel', titel), feld('Video-Adresse (YouTube oder andere Seite)', url), el('div', { class: 'zwei' }, feld('Kategorie', kategorie), el('span')),
+    feld('Beschreibung (optional)', beschreibung), feld('Fähigkeiten (optional)', wahl, 'div'), hinweis,
+    el('div', { class: 'werkzeug' }, speichern, abbrechen, loeschen)));
+  if (b.neu) titel.focus();
 }
 
 (async () => {

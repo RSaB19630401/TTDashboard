@@ -246,3 +246,31 @@ test('App-Symbol wird als PNG ausgeliefert', async () => {
   const b = new Uint8Array(await r.arrayBuffer());
   assert.deepEqual([...b.slice(1, 4)], [80, 78, 71]);
 });
+
+test('Lehrvideos: alle lesen die Startliste, nur Admins pflegen', async () => {
+  const env = setup();
+  const mf = { 'cf-access-jwt-assertion': await token('mf1@example.org') };
+  const admin = { 'cf-access-jwt-assertion': await token('ralf@example.org') };
+  let r = await handle(req('/api/videos', { headers: mf }), env, deps);
+  assert.equal(r.status, 200);
+  let j = await r.json();
+  assert.equal(j.videos.length, 15);
+  assert.equal(j.istAdmin, false);
+  assert.ok(j.videos.every((v) => v.url.startsWith('https://www.youtube.com/watch?v=')));
+  const neu = { titel: 'Aufschlag kurz', url: 'https://youtu.be/abcdefghijk', kategorie: 'Technik', faehigkeiten: ['Aufschlag'] };
+  const post = (h) => req('/api/videos', { method: 'POST', headers: { ...h, origin: 'https://app.test', 'content-type': 'application/json' }, body: JSON.stringify(neu) });
+  assert.equal((await handle(post(mf), env, deps)).status, 403);
+  r = await handle(post(admin), env, deps);
+  assert.equal(r.status, 200);
+  const angelegt = await r.json();
+  assert.equal(JSON.parse(env.TT.m.get('videos')).length, 16);
+  r = await handle(req('/api/videos/' + angelegt.id, { method: 'PUT', headers: { ...admin, origin: 'https://app.test', 'content-type': 'application/json' }, body: JSON.stringify({ ...neu, titel: 'Aufschlag lang' }) }), env, deps);
+  assert.equal((await r.json()).titel, 'Aufschlag lang');
+  r = await handle(req('/api/videos/v01', { method: 'DELETE', headers: { ...admin, origin: 'https://app.test' } }), env, deps);
+  assert.equal(r.status, 200);
+  j = await (await handle(req('/api/videos', { headers: mf }), env, deps)).json();
+  assert.equal(j.videos.length, 15);
+  assert.ok(!j.videos.some((v) => v.id === 'v01'));
+  r = await handle(req('/api/videos', { method: 'POST', headers: { ...admin, origin: 'https://evil.test', 'content-type': 'application/json' }, body: JSON.stringify(neu) }), env, deps);
+  assert.equal(r.status, 403);
+});
