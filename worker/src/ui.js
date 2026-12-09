@@ -179,7 +179,8 @@ function zeigeStamm() {
   const ha = document.createElement('h3'); ha.textContent = 'Mitglieder (' + (stamm.mitglieder || []).length + ')';
   const ia = document.createElement('div'); ia.className = 'meta'; ia.textContent = 'Mannschaftsführer und Spieler haben derzeit dieselben Rechte.';
   const boxA = document.createElement('div');
-  for (const p of stamm.mitglieder || []) personZeile(boxA, p, true);
+  // Sortiert nach Vorname, dann Nachname (Name steht als „Vorname Nachname“ in der Liste; Ralf 2026-12-09).
+  for (const p of [...(stamm.mitglieder || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'de', { sensitivity: 'base' }))) personZeile(boxA, p, true);
   const plusA = document.createElement('button'); plusA.className = 'klein'; plusA.textContent = '+ Mitglied';
   plusA.onclick = () => personZeile(boxA, {}, true);
   const speichernOben = document.createElement('button'); speichernOben.className = 'klein'; speichernOben.textContent = 'Speichern';
