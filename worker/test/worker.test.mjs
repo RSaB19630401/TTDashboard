@@ -236,6 +236,8 @@ test('Seitenskript ist gültiges JavaScript', async () => {
   assert.doesNotThrow(() => new Function(skript));
   // Backslash-Escapes im Vorlagentext werden verschluckt (\\b wird zum Steuerzeichen): keine Steuerzeichen im Skript
   assert.doesNotMatch(skript, /[\x00-\x08\x0b\x0c\x0e-\x1f]/);
+  // Wrangler (esbuild keepNames) fügt __name(...) in übernommene Funktionen ein: die Seite muss es selbst bereitstellen
+  assert.match(skript, /var __name = \(f\) => f;/);
 });
 
 test('App-Symbol wird als PNG ausgeliefert', async () => {
