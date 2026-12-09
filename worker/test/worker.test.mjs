@@ -274,3 +274,31 @@ test('Lehrvideos: alle lesen die Startliste, nur Admins pflegen', async () => {
   r = await handle(req('/api/videos', { method: 'POST', headers: { ...admin, origin: 'https://evil.test', 'content-type': 'application/json' }, body: JSON.stringify(neu) }), env, deps);
   assert.equal(r.status, 403);
 });
+
+test('Meine Mannschaft: Namensabgleich, festes Feld, Mannschaftsführer, laufende Runde', async () => {
+  const { namensSchluessel, laufendeMeldung, meineMannschaften } = await import('../src/index.js');
+  assert.equal(namensSchluessel('Müller, Hans-Peter'), namensSchluessel('Hans Peter Mueller'));
+  const vr = [{ klasse: 'Erwachsene', mannschaften: [{ name: 'Erwachsene', spieler: [{ name: 'Muster, Max' }] }, { name: 'Erwachsene II', spieler: [{ name: 'Jung, Jan' }] }] },
+    { klasse: 'Jugend 15', mannschaften: [{ name: 'Jugend 15', spieler: [{ name: 'Jung, Jan' }] }] }];
+  const rr = [{ klasse: 'Erwachsene', mannschaften: [{ name: 'Erwachsene III', spieler: [{ name: 'Muster, Max' }] }] }];
+  assert.equal(laufendeMeldung({ vorrunde: vr, rueckrunde: rr }, new Date('2026-12-09')), vr);
+  assert.equal(laufendeMeldung({ vorrunde: vr, rueckrunde: rr }, new Date('2027-01-15')), rr);
+  assert.equal(laufendeMeldung({ vorrunde: vr }, new Date('2027-01-15')), vr);
+  const stamm = { mitglieder: [{ name: 'Max Muster', email: 'max@x.de', rolle: 'spieler' }, { name: 'Jannik J.', email: 'jan@x.de', rolle: 'spieler', spieler: 'Jung, Jan' }, { name: 'Niemand', email: 'n@x.de', rolle: 'spieler' }],
+    mannschaften: [{ team: 'Erwachsene IV', fuehrer: [{ name: 'Max', email: 'max@x.de' }] }] };
+  assert.deepEqual(meineMannschaften('max@x.de', stamm, vr).sort(), ['Erwachsene', 'Erwachsene IV']);
+  assert.deepEqual(meineMannschaften('jan@x.de', stamm, vr).sort(), ['Erwachsene II', 'Jugend 15']);
+  assert.deepEqual(meineMannschaften('n@x.de', stamm, vr), []);
+});
+
+test('Meine Mannschaft: /api/me liefert Mannschaften, Stammdaten speichern das Feld „spieler“', async () => {
+  const env = setup(); await upload(env);
+  const daten = { saison: '2026/27', qttr: { stichtage: [], spieler: [] }, meldungen: { vorrunde: [{ klasse: 'Erwachsene', mannschaften: [{ name: 'Erwachsene II', spieler: [{ name: 'Muster, Max' }] }] }] } };
+  await handle(req('/api/admin/spieler', { method: 'PUT', headers: { authorization: 'Bearer dummy-upload-token-for-tests' }, body: JSON.stringify(daten) }), env, deps);
+  assert.equal((await stammPut(env, { mitglieder: [{ name: 'M', email: 'max@example.org', rolle: 'spieler', spieler: 'Muster, Max' }], mannschaften: [] })).status, 200);
+  const me = await (await handle(req('/api/me', { headers: { 'cf-access-jwt-assertion': await token('max@example.org') } }), env, deps)).json();
+  assert.deepEqual(me.meine, ['Erwachsene II']);
+  const g = await (await handle(req('/api/stammdaten', { headers: { 'cf-access-jwt-assertion': await token('ralf@example.org') } }), env, deps)).json();
+  assert.deepEqual(g.spielerNamen, ['Muster, Max']);
+  assert.deepEqual(g.zuordnung['max@example.org'], ['Erwachsene II']);
+});

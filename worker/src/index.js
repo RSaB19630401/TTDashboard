@@ -56,7 +56,8 @@ export function pruefeStammdaten(eingabe) {
     emails.add(p.email);
     const rolle = ROLLEN.includes(f?.rolle) ? f.rolle : null;
     if (!rolle) throw new Error(`Mitglieder: Rolle für „${p.email}“ fehlt`);
-    return { ...p, rolle };
+    const spieler = String(f?.spieler ?? '').trim().slice(0, 80);
+    return { ...p, rolle, ...(spieler ? { spieler } : {}) };
   });
   const liste = eingabe && eingabe.mannschaften;
   if (!Array.isArray(liste) || liste.length > 50) throw new Error('Liste der Mannschaften fehlt oder ist zu lang');
@@ -70,6 +71,32 @@ export function pruefeStammdaten(eingabe) {
     return { team, fuehrer };
   });
   return { mitglieder, mannschaften };
+}
+
+// Namensabgleich Mitgliederliste ("Max Muster") ↔ click-TT-Meldung ("Muster, Max"): Reihenfolge, Groß-/Kleinschreibung,
+// Umlaute und Satzzeichen spielen keine Rolle.
+export function namensSchluessel(name) {
+  return String(name || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z]+/).filter(Boolean).sort().join(' ');
+}
+
+// Meldung der laufenden Runde: Januar bis Juli Rückrunde (falls schon vorhanden), sonst Vorrunde.
+export function laufendeMeldung(meldungen, jetzt = new Date()) {
+  const m = jetzt.getUTCMonth();
+  return ((m <= 6 && meldungen?.rueckrunde) || meldungen?.vorrunde || meldungen?.rueckrunde) || [];
+}
+
+// Mannschaften, in denen eine Person gemeldet ist (über den Namen oder das Feld "spieler"), plus Mannschaften als Mannschaftsführer.
+export function meineMannschaften(email, stamm, meldung) {
+  const mitglied = stamm.mitglieder.find((m) => m.email === email);
+  const teams = new Set(stamm.mannschaften.filter((m) => m.fuehrer.some((f) => f.email === email)).map((m) => m.team));
+  const schluessel = mitglied ? namensSchluessel(mitglied.spieler || mitglied.name) : '';
+  if (schluessel) {
+    for (const g of meldung) for (const t of g.mannschaften) {
+      if (t.spieler.some((sp) => namensSchluessel(sp.name) === schluessel)) teams.add(t.name);
+    }
+  }
+  return [...teams];
 }
 
 const reply = (status, body) => new Response(JSON.stringify(body), {
@@ -169,12 +196,15 @@ export async function handle(request, env, deps = {}) {
   const teams = await alleTeams();
   const role = isAdmin ? 'admin' : 'mitglied';
 
-  if (url.pathname === '/api/me') return reply(200, { email, role, teams });
-
   const ladeSpieler = async () => {
     const blob = await env.TT.get('spieler');
     return blob ? decryptJson(env.PIN_KEY, blob) : null;
   };
+
+  if (url.pathname === '/api/me') {
+    const d = await ladeSpieler();
+    return reply(200, { email, role, teams, meine: meineMannschaften(email, stamm, laufendeMeldung(d?.meldungen)) });
+  }
 
   if (url.pathname === '/api/qttr' && request.method === 'GET') {
     const d = await ladeSpieler();
@@ -326,7 +356,15 @@ export async function handle(request, env, deps = {}) {
 
   if (url.pathname === '/api/stammdaten') {
     if (!isAdmin) return reply(403, { error: 'nur für Admin' });
-    if (request.method === 'GET') return reply(200, { ...stamm, bekannteTeams: await alleTeams() });
+    if (request.method === 'GET') {
+      // Für das Auswahlfeld „Spieler in click-TT“: alle gemeldeten Namen und die heutige Zuordnung je Mitglied.
+      const d = await ladeSpieler();
+      const meldung = laufendeMeldung(d?.meldungen);
+      const namen = new Set();
+      for (const r of ['vorrunde', 'rueckrunde']) for (const g of d?.meldungen?.[r] || []) for (const t of g.mannschaften) for (const sp of t.spieler) namen.add(sp.name);
+      const zuordnung = Object.fromEntries(stamm.mitglieder.map((m) => [m.email, meineMannschaften(m.email, stamm, meldung)]));
+      return reply(200, { ...stamm, bekannteTeams: await alleTeams(), spielerNamen: [...namen].sort((a, b) => a.localeCompare(b, 'de')), zuordnung });
+    }
     if (request.method === 'PUT') {
       // Schutz gegen Fremdseiten: nur gleiche Herkunft und JSON (erzwingt CORS-Preflight).
       if (request.headers.get('origin') !== url.origin

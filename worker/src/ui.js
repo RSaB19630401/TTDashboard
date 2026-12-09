@@ -77,6 +77,7 @@ th{font:600 13px Roboto,system-ui,sans-serif;color:#fff;background:var(--blau);p
 .zeile{display:grid;grid-template-columns:3em 3.6em 1fr auto;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)}.zeile:last-child{border-bottom:0}
 .zeile .p{color:var(--muted)}.zeile.neu{background:color-mix(in srgb,var(--accent) 12%,transparent)}.verm{font-size:12px;color:var(--muted)}
 .filter{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.filter select{margin-top:0;width:auto}
+button.meine{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;border:2px solid var(--blau);border-radius:5px;background:#fff;color:var(--blau)}button.meine[aria-pressed=true]{background:var(--blau);color:#fff}
 .umschalter{display:flex;gap:0}.umschalter button{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;border:2px solid var(--blau);background:#fff;color:var(--blau)}
 .umschalter button:first-child{border-radius:5px 0 0 5px}.umschalter button:last-child{border-radius:0 5px 5px 0}.umschalter button[aria-pressed=true]{background:var(--blau);color:#fff}
 .erg{float:right;font:600 20px Roboto,system-ui,sans-serif;color:var(--fg)}.erg.sieg{color:#2e7d32}.erg.nied{color:#c62828}
@@ -118,9 +119,14 @@ const heute = new Date(); heute.setHours(0,0,0,0);
 const datum = (s) => { const [d,m,y] = s.split('.'); return new Date(+y, m-1, +d); };
 let daten = {};
 function zeige() {
-  const team = document.getElementById('team').value;
+  const sel = document.getElementById('team');
   const liste = document.getElementById('liste');
   liste.replaceChildren();
+  const k = meinKnopf(zeige); if (k) liste.append(el('div', { class: 'filter' }, k));
+  sel.disabled = S.team === '#M';
+  const auswahl = S.team === '#M' ? MEINE.filter(t => daten[t]) : [sel.value];
+  for (const team of auswahl) {
+  if (auswahl.length > 1) liste.append(el('h3', { text: teamLabel(team) }));
   for (const s of (daten[team] || []).sort((a,b) => datum(a.datum) - datum(b.datum))) {
     const el = document.createElement('div');
     el.className = 'spiel' + (datum(s.datum) < heute ? ' vorbei' : '');
@@ -140,7 +146,8 @@ function zeige() {
     if (s.code) { const a = document.createElement('a'); a.href = 'https://ttde-apps.liga.nu/nuliga/nuscore-tt2/'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'nuScore öffnen'; el.append(a); }
     liste.append(el);
   }
-  if (!liste.children.length) liste.textContent = 'Keine Spiele vorhanden.';
+  }
+  if (!liste.querySelector('.spiel')) liste.append(document.createTextNode('Keine Spiele vorhanden.'));
 }
 let stamm = null;
 const feld = (wert, platz, typ) => { const i = document.createElement('input'); i.value = wert || ''; i.placeholder = platz; if (typ) i.type = typ; i.autocomplete = 'off'; return i; };
@@ -151,7 +158,15 @@ function personZeile(box, p, mitRolle) {
   const x = document.createElement('button'); x.className = 'klein'; x.textContent = 'entfernen'; x.onclick = () => z.remove();
   if (mitRolle) {
     const r = el('select', { class: 'rolle', 'aria-label': 'Rolle' }, ...Object.entries(ROLLEN_TEXT).map(([k, t]) => new Option(t, k)));
-    r.value = p.rolle || 'spieler'; z.append(n, e, r, x);
+    r.value = p.rolle || 'spieler';
+    // Zuordnung zur click-TT-Meldung für „Meine Mannschaft“: automatisch über den Namen oder fest gewählt.
+    const namen = (stamm && stamm.spielerNamen) || [];
+    const sp = el('select', { class: 'spieler', 'aria-label': 'Spieler in click-TT' }, new Option('Spieler in click-TT: automatisch', ''), ...namen.map(x => new Option(x, x)));
+    if (p.spieler && !namen.includes(p.spieler)) sp.append(new Option(p.spieler, p.spieler));
+    sp.value = p.spieler || '';
+    const teams = p.email && stamm && stamm.zuordnung ? stamm.zuordnung[p.email] : null;
+    const info = el('div', { class: 'verm' + (teams && !teams.length ? ' warn' : ''), style: 'flex-basis:100%', text: teams ? (teams.length ? 'Mannschaft(en): ' + teams.map(teamLabel).join(', ') : 'In keiner Meldung gefunden – bitte „Spieler in click-TT“ wählen') : '' });
+    z.append(n, e, r, sp, x, info);
   } else z.append(n, e, x);
   box.append(z);
 }
@@ -169,7 +184,7 @@ function zeigeStamm() {
   plusA.onclick = () => personZeile(boxA, {}, true);
   const speichernOben = document.createElement('button'); speichernOben.className = 'klein'; speichernOben.textContent = 'Speichern';
   speichernOben.onclick = () => speichern.click();
-  const hinweisOben = document.createElement('span'); hinweisOben.className = 'meta'; hinweisOben.style.marginLeft = '8px';
+  const hinweisOben = document.createElement('span'); hinweisOben.id = 'hinweisOben'; hinweisOben.className = 'meta'; hinweisOben.style.marginLeft = '8px';
   ka.append(ha, ia, boxA, el('div', { class: 'werkzeug' }, plusA, speichernOben, hinweisOben)); wurzel.append(ka);
   wurzel.append(el('p', { class: 'meta', text: 'Mannschaftsführer je Mannschaft (Zuordnung für spätere Funktionen; eingetragene Personen erhalten ebenfalls Zugang):' }));
   const namen = [...new Set([...stamm.bekannteTeams, ...stamm.mannschaften.map(m => m.team)])].sort();
@@ -186,7 +201,7 @@ function zeigeStamm() {
   const speichern = document.createElement('button'); speichern.className = 'haupt'; speichern.textContent = 'Speichern';
   const hinweis = document.createElement('div'); hinweis.id = 'hinweis';
   speichern.onclick = async () => {
-    const personen = (k) => [...k.querySelectorAll('.person')].map(z => { const [n, e] = z.querySelectorAll('input'); const r = z.querySelector('select.rolle'); return { name: n.value, email: e.value, ...(r ? { rolle: r.value } : {}) }; })
+    const personen = (k) => [...k.querySelectorAll('.person')].map(z => { const [n, e] = z.querySelectorAll('input'); const r = z.querySelector('select.rolle'); const sp = z.querySelector('select.spieler'); return { name: n.value, email: e.value, ...(r ? { rolle: r.value } : {}), ...(sp && sp.value ? { spieler: sp.value } : {}) }; })
       .filter(f => f.name.trim() || f.email.trim());
     const mannschaften = [...wurzel.querySelectorAll('section.stamm[data-team]')].map(k => ({ team: k.dataset.team, fuehrer: personen(k) }));
     const mitglieder = personen(wurzel.querySelector('section.stamm[data-mitglieder]'));
@@ -195,7 +210,7 @@ function zeigeStamm() {
     const r = await fetch('/api/stammdaten', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mitglieder, mannschaften }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { zeigeHinweis('Nicht gespeichert: ' + (j.error || r.status), 'fehler'); return; }
-    stamm = { ...j, bekannteTeams: stamm.bekannteTeams }; zeigeHinweis('Gespeichert.');
+    stamm = await fetch('/api/stammdaten').then(x => x.json()); zeigeStamm(); for (const id of ['hinweis', 'hinweisOben']) document.getElementById(id).textContent = 'Gespeichert.';
   };
   wurzel.append(speichern, hinweis);
 }
@@ -484,17 +499,29 @@ async function aktualisieren() {
   b.disabled = false; b.classList.remove('dreht');
   setTimeout(() => { st.hidden = true; }, 8000);
 }
+// „Meine Mannschaft“: Mannschaften der angemeldeten Person (vom Server aus Mitgliederliste + click-TT-Meldung).
+// Ein/Aus wird pro Gerät gemerkt; aktiv heißt S.team === '#M'.
+let MEINE = [];
+function meinKnopf(danach) {
+  if (!MEINE.length) return null;
+  const an = S.team === '#M';
+  const b = el('button', { class: 'meine', 'aria-pressed': String(an), title: MEINE.map(teamLabel).join(', '), text: (an ? '✓ ' : '') + 'Meine Mannschaft' });
+  b.onclick = () => { S.team = an ? '' : '#M'; try { localStorage.setItem('meineMannschaft', an ? '0' : '1'); } catch {} danach(); };
+  return b;
+}
+const waehleTeam = (wert) => { if (S.team === '#M') { try { localStorage.setItem('meineMannschaft', '0'); } catch {} } S.team = wert; };
 // Anzeigename im Filter: die 1. Mannschaft heißt "Erwachsene I", damit sie nicht wie "alle Erwachsenen" aussieht.
 const teamLabel = (t) => (t === 'Erwachsene' ? 'Erwachsene I' : t);
 const istJugend = (t) => /^Jugend/.test(t);
 // Sammelfilter (nur Bilanzen): '#E' alle Erwachsenenmannschaften, '#J' alle Jugendmannschaften
-const passtTeam = (f, t) => (f === '#E' ? !istJugend(t) : f === '#J' ? istJugend(t) : t === f);
+const passtTeam = (f, t) => (f === '#M' ? MEINE.includes(t) : f === '#E' ? !istJugend(t) : f === '#J' ? istJugend(t) : t === f);
 function teamFilter(wurzel, danach, mitGruppen) {
   const gruppen = mitGruppen ? [new Option('Alle Erwachsenen', '#E'), new Option('Alle Jugend', '#J')] : [];
   const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...gruppen, ...unsereTeams().map(t => new Option(teamLabel(t), t)));
-  if (!mitGruppen && S.team && S.team[0] === '#') S.team = '';
-  sel.value = S.team; sel.onchange = () => { S.team = sel.value; danach(); };
-  return sel;
+  if (!mitGruppen && S.team && S.team[0] === '#' && S.team !== '#M') S.team = '';
+  sel.value = S.team === '#M' ? '' : S.team; sel.disabled = S.team === '#M'; sel.onchange = () => { waehleTeam(sel.value); danach(); };
+  const k = meinKnopf(danach);
+  return k ? el('span', { class: 'filter' }, sel, k) : sel;
 }
 function zeigeSpiele() {
   const wurzel = document.getElementById('spiele'); wurzel.replaceChildren();
@@ -505,12 +532,13 @@ function zeigeSpiele() {
   }
   wurzel.append(el('div', { class: 'filter' }, umsch, teamFilter(wurzel, zeigeSpiele)), el('p', { class: 'meta', text: standText() }));
   const heuteIso = new Date().toISOString().slice(0, 10);
-  let liste = S.daten.spiele.filter(s => !S.team || teamVon(s) === S.team);
+  let liste = S.daten.spiele.filter(s => !S.team || passtTeam(S.team, teamVon(s)));
   liste = S.ansicht === 'kommend' ? liste.filter(s => !s.ergebnis && s.datum >= heuteIso) : liste.filter(s => s.ergebnis).reverse();
   if (S.ansicht === 'kommend') {
-    const abo = S.daten.kalender + (S.team ? '?team=' + encodeURIComponent(S.team) : '');
+    const aboTeam = S.team === '#M' ? (MEINE.length === 1 ? MEINE[0] : '') : S.team;
+    const abo = S.daten.kalender + (aboTeam ? '?team=' + encodeURIComponent(aboTeam) : '');
     const k = el('button', { class: 'klein', text: 'Abo-Adresse kopieren' }); k.onclick = () => kopieren(abo, k);
-    wurzel.append(el('div', { class: 'abo' }, el('div', { text: 'Kalender abonnieren' + (S.team ? ' (' + S.team + ')' : ' (alle Mannschaften)') + ': Adresse kopieren und in Google Kalender unter „Weitere Kalender → Per URL“ bzw. am iPhone unter „Kalender-Abo hinzufügen“ einfügen. Verlegungen werden automatisch übernommen.' }), el('div', { class: 'links' }, k, extLink(abo.replace(/^https:/, 'webcal:'), 'direkt abonnieren'))));
+    wurzel.append(el('div', { class: 'abo' }, el('div', { text: 'Kalender abonnieren' + (aboTeam ? ' (' + teamLabel(aboTeam) + ')' : ' (alle Mannschaften)') + ': Adresse kopieren und in Google Kalender unter „Weitere Kalender → Per URL“ bzw. am iPhone unter „Kalender-Abo hinzufügen“ einfügen. Verlegungen werden automatisch übernommen.' }), el('div', { class: 'links' }, k, extLink(abo.replace(/^https:/, 'webcal:'), 'direkt abonnieren'))));
   }
   for (const s of liste) wurzel.append(spielKarte(s));
   if (!liste.length) wurzel.append(el('p', { class: 'meta', text: S.ansicht === 'kommend' ? 'Keine anstehenden Spiele.' : 'Noch keine Ergebnisse.' }));
@@ -566,9 +594,11 @@ function zeigeTabellen() {
     .map(g => ({ ...g, team: g.team || mannschaftsName(g.liga, (g.teams || [])[0]) })).sort((a, b) => nachRang(a.team, b.team));
   if (!gruppen.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Tabellen vorhanden.' })); return; }
   const sel = el('select', { 'aria-label': 'Mannschaft' }, new Option('Alle Mannschaften', ''), ...gruppen.map(g => new Option(teamLabel(g.team), g.team)));
-  sel.value = gruppen.some(g => g.team === S.team) ? S.team : ''; sel.onchange = () => { S.team = sel.value; zeigeTabellen(); };
-  wurzel.prepend(el('div', { class: 'filter' }, sel));
-  for (const g of gruppen.filter(g => !sel.value || g.team === sel.value)) {
+  sel.value = gruppen.some(g => g.team === S.team) ? S.team : ''; sel.onchange = () => { waehleTeam(sel.value); zeigeTabellen(); };
+  sel.disabled = S.team === '#M';
+  const mk = meinKnopf(zeigeTabellen);
+  wurzel.prepend(el('div', { class: 'filter' }, sel, ...(mk ? [mk] : [])));
+  for (const g of gruppen.filter(g => S.team === '#M' ? MEINE.includes(g.team) : !sel.value || g.team === sel.value)) {
     const box = el('section', { class: 'team' }, el('h3', { text: g.team + ' · ' + (g.liga || '') }));
     const t = el('table'); t.append(el('thead', {}, el('tr', {}, ...['Pl.', 'Mannschaft', 'Sp.', 'S', 'U', 'N', 'Spiele', 'Punkte'].map((x, i) => el('th', { class: i > 1 ? 'zahl' : '', text: x })))));
     const tb = el('tbody');
@@ -725,8 +755,9 @@ function turnierFormular(wurzel) {
 
 // Einsatzübersicht: Spiele in Zeilen, Spieler in Spalten (Namen gedreht), Zelle = Spielverhältnis des Spieltags
 function zeigeEinsaetze(wurzel) {
-  if (!S.team || S.team[0] === '#') { wurzel.append(el('p', { class: 'meta', text: 'Bitte oben eine Mannschaft wählen.' })); return; }
-  const m = einsatzMatrix(S.daten.spiele, S.team, S.daten.bilanzen);
+  const team = S.team === '#M' && MEINE.length === 1 ? MEINE[0] : S.team;
+  if (!team || team[0] === '#') { wurzel.append(el('p', { class: 'meta', text: 'Bitte oben eine Mannschaft wählen.' })); return; }
+  const m = einsatzMatrix(S.daten.spiele, team, S.daten.bilanzen);
   if (!m.zeilen.length) { wurzel.append(el('p', { class: 'meta', text: 'Für diese Mannschaft gibt es noch keine gespielten Spiele.' })); return; }
   const kurzDatum = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
   for (const [titel, tab, art] of [['Einzel', m.einzel, 'Einsätze'], ['Doppel', m.doppel, 'Einsätze']]) {
@@ -850,6 +881,8 @@ function videoFormular(wurzel) {
 (async () => {
   const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
+  MEINE = me.meine || [];
+  try { if (MEINE.length && localStorage.getItem('meineMannschaft') === '1') S.team = '#M'; } catch {}
   if (me.role === 'admin') { const a = document.getElementById('aktualisieren'); a.hidden = false; a.onclick = aktualisieren; }
   document.getElementById('wer').textContent = me.email + (me.role === 'admin' ? ' · Admin' : '');
   for (const b of document.querySelectorAll('#tabs button')) {
@@ -860,7 +893,7 @@ function videoFormular(wurzel) {
   daten = await fetch('/api/pins').then(r => r.json());
   const sel = document.getElementById('team');
   for (const t of Object.keys(daten).sort()) sel.append(new Option(t, t));
-  sel.onchange = zeige; zeige();
+  sel.onchange = () => { waehleTeam(''); zeige(); }; zeige();
   tab('spiele');
 })();
 </script></body></html>`;
