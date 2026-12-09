@@ -1,0 +1,25 @@
+name: Öffentliche Daten aktualisieren
+# Abgelöst durch den Cron im Cloudflare-Worker (worker/wrangler.toml).
+# Kein Zeitplan mehr, sonst würde dieser alte Abruf nach dem Zusammenführen in main
+# täglich laufen und Daten ins Repo committen. Nur noch manuell startbar.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+      - run: npm test
+      - run: npm run scrape
+      - name: Daten committen
+        run: |
+          git config user.name "ttdashboard-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "Daten aktualisiert"
+          git push

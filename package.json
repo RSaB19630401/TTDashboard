@@ -1,0 +1,16 @@
+{
+  "name": "ttdashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "scrape": "node scraper/scrape.mjs",
+    "test": "node --test scraper/*.test.mjs worker/test/*.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
+    "cheerio": "1.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
