@@ -1,8 +1,9 @@
 name: Öffentliche Daten aktualisieren
+# Abgelöst durch den Cron im Cloudflare-Worker (worker/wrangler.toml).
+# Kein Zeitplan mehr, sonst würde dieser alte Abruf nach dem Zusammenführen in main
+# täglich laufen und Daten ins Repo committen. Nur noch manuell startbar.
 on:
-  schedule:
-    - cron: '0 5 * * *'   # täglich ca. 6/7 Uhr deutscher Zeit
-  workflow_dispatch: {}    # manuelles Aktualisieren
+  workflow_dispatch: {}
 permissions:
   contents: write
 jobs:
