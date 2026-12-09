@@ -147,7 +147,10 @@ function zeigeStamm() {
   for (const p of stamm.mitglieder || []) personZeile(boxA, p, true);
   const plusA = document.createElement('button'); plusA.className = 'klein'; plusA.textContent = '+ Mitglied';
   plusA.onclick = () => personZeile(boxA, {}, true);
-  ka.append(ha, ia, boxA, plusA); wurzel.append(ka);
+  const speichernOben = document.createElement('button'); speichernOben.className = 'klein'; speichernOben.textContent = 'Speichern';
+  speichernOben.onclick = () => speichern.click();
+  const hinweisOben = document.createElement('span'); hinweisOben.className = 'meta'; hinweisOben.style.marginLeft = '8px';
+  ka.append(ha, ia, boxA, el('div', { class: 'werkzeug' }, plusA, speichernOben, hinweisOben)); wurzel.append(ka);
   wurzel.append(el('p', { class: 'meta', text: 'Mannschaftsführer je Mannschaft (Zuordnung für spätere Funktionen; eingetragene Personen erhalten ebenfalls Zugang):' }));
   const namen = [...new Set([...stamm.bekannteTeams, ...stamm.mannschaften.map(m => m.team)])].sort();
   for (const team of namen) {
@@ -167,11 +170,12 @@ function zeigeStamm() {
       .filter(f => f.name.trim() || f.email.trim());
     const mannschaften = [...wurzel.querySelectorAll('section.stamm[data-team]')].map(k => ({ team: k.dataset.team, fuehrer: personen(k) }));
     const mitglieder = personen(wurzel.querySelector('section.stamm[data-mitglieder]'));
-    hinweis.className = ''; hinweis.textContent = 'Speichere …';
+    const zeigeHinweis = (t, k) => { for (const h of [hinweis, hinweisOben]) { h.className = k || 'meta'; h.textContent = t; } };
+    zeigeHinweis('Speichere …');
     const r = await fetch('/api/stammdaten', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mitglieder, mannschaften }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { hinweis.className = 'fehler'; hinweis.textContent = 'Nicht gespeichert: ' + (j.error || r.status); return; }
-    stamm = { ...j, bekannteTeams: stamm.bekannteTeams }; hinweis.textContent = 'Gespeichert.';
+    if (!r.ok) { zeigeHinweis('Nicht gespeichert: ' + (j.error || r.status), 'fehler'); return; }
+    stamm = { ...j, bekannteTeams: stamm.bekannteTeams }; zeigeHinweis('Gespeichert.');
   };
   wurzel.append(speichern, hinweis);
 }
