@@ -29,6 +29,12 @@ Die Sitzung bleibt im Ordner `profil/` (nie ins Repo) und wird wiederverwendet, 
 „Spielcodes (pdf)“ und „Spiel-PINs (pdf)“ aller Mannschaften (nur im Arbeitsspeicher). Ohne `--nur-pruefen`
 wird anschließend verschlüsselt zum PIN-Dienst hochgeladen. `--sichtbar` zeigt den Browser.
 
+## Spielplan, Tabellen, Spielberichte
+Seit 11.12.2026 lehnt click-TT Abrufe aus dem Cloudflare-Worker ab (HTTP 403). `npm run sync` holt deshalb
+am Ende auch die öffentlichen Seiten (Spielplan, Tabellen, Spielberichte, Spiellokale) und lädt sie hoch.
+Der Worker sagt, welche Seiten fehlen; der Sync holt sie mit 1,5 s Pause. Die Seiten bleiben 3 Tage im
+Worker, damit der nächtliche Lauf daraus KI-Berichte schreiben kann.
+
 ## Danach (folgt)
 `npm run sync`: Login mit gespeicherten Zugangsdaten, PDF laden, einlesen,
 verschlüsselt an den PIN-Dienst hochladen. Per Windows-Aufgabenplanung täglich.

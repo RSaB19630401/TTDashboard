@@ -8,6 +8,11 @@ import { kiBerichte } from './ki.js';
 export const USER_AGENT = 'TTDashboard TV Bruehl 1912 (Vereinsdashboard, 1 Abruf pro Tag)';
 const MAX_ABRUFE = 40; // unter der Grenze von 50 Unteranfragen je Worker-Aufruf
 const LOKAL_TTL = 30 * 24 * 3600;
+// Seit 2026-12-11 lehnt click-TT Abrufe aus dem Worker mit 403 ab. Die öffentlichen Seiten holt deshalb
+// der Sync auf Ralfs PC und lädt sie hoch (PUT /api/admin/clicktt). Sie liegen hier 3 Tage, damit
+// Cron und Aktualisieren-Knopf fehlende Spielberichte und KI-Texte daraus nachholen können.
+export const SEITEN_KEY = 'clicktt:seiten';
+export const SEITEN_TTL = 3 * 24 * 3600;
 const KI_MAX = 10; // KI-Berichte je Lauf
 
 export function saisonZeitraum(jetzt = new Date()) {
@@ -15,13 +20,22 @@ export function saisonZeitraum(jetzt = new Date()) {
   return { saison: `${j}/${String(j + 1).slice(2)}`, von: `01.07.${j}`, bis: `30.06.${j + 1}` };
 }
 
-export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Date(), nurNachholen = false, ki } = {}) {
+export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Date(), nurNachholen = false, ki, seiten, sammeln = false, kiBudget: kiMax = KI_MAX } = {}) {
   let abrufe = 0;
   const log = [];
+  // Hochgeladene Seiten vom PC haben Vorrang; ohne sie wird click-TT direkt abgerufen.
+  if (!seiten) seiten = (await env.TT.get(SEITEN_KEY, 'json')) || null;
+  const fehlendeSeiten = [];
   const hole = async (pfad) => {
+    if (seiten) {
+      if (Object.hasOwn(seiten, pfad)) return seiten[pfad];
+      fehlendeSeiten.push(pfad);
+      throw new Error(`Seite fehlt (am PC „npm run sync“ ausführen): ${pfad.split('?')[0]}`);
+    }
     if (abrufe >= MAX_ABRUFE) throw new Error('Abrufgrenze erreicht');
     if (abrufe++ && pause) await new Promise((r) => setTimeout(r, pause));
     const r = await holen(BASIS + pfad, { headers: { 'user-agent': USER_AGENT, accept: 'text/html' } });
+    if (r.status === 403) throw new Error(`click-TT sperrt Abrufe aus der Cloud (HTTP 403 bei ${pfad.split('?')[0]}). Bitte am PC „npm run sync“ ausführen.`);
     if (!r.ok) throw new Error(`HTTP ${r.status} bei ${pfad.split('?')[0]}`);
     return r.text();
   };
@@ -46,7 +60,9 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
     } catch (e) { log.push(`myTischtennis-Rangliste: ${e.message}`); }
 
     const q = new URLSearchParams({ club: VEREIN.club, searchType: '1', searchTimeRangeFrom: von, searchTimeRangeTo: bis, onlyHomeMeetings: 'false', selectedTeamId: 'WONoSelectionString', searchMeetings: 'Suchen' });
-    spiele = parseVereinsspielplan(await hole('clubMeetings?' + q));
+    const planPfad = 'clubMeetings?' + q;
+    if (sammeln && !Object.hasOwn(seiten, planPfad)) return { fehlendeSeiten: [planPfad] };
+    spiele = parseVereinsspielplan(await hole(planPfad));
     if (!spiele.length) throw new Error('Vereinsspielplan leer – Seitenaufbau geändert?');
     // Tabellen je Gruppe unserer Mannschaften
     const neueGruppen = {};
@@ -89,6 +105,9 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
     for (const [nr, v] of Object.entries(l || {})) lokale[`${club}:${nr}`] = v;
   }
 
+  // Upload vom PC: erst speichern, wenn alle benötigten Seiten da sind.
+  if (sammeln && fehlendeSeiten.length) return { fehlendeSeiten };
+
   // Künftige Spiele haben noch keinen Berichts-Link und damit keine Gruppe: über Mannschaft + Ligakürzel zuordnen.
   const gruppeVon = new Map();
   for (const x of spiele) if (x.group) gruppeVon.set(`${unsereSeite(x) === 'gast' ? x.gast : x.heim}|${x.liga}`, x.group);
@@ -101,7 +120,7 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
   for (const g of Object.values(gruppen)) g.team = mannschaftsName(g.liga, g.teams?.[0]);
   // Erzählende Berichte von Claude (nach dem Setzen von liga/team, damit der Prompt die Anzeigenamen kennt).
   // Budget: höchstens 10 je Lauf und unter der Grenze von 50 Unteranfragen je Worker-Aufruf.
-  const kiBudget = Math.min(KI_MAX, 48 - abrufe);
+  const kiBudget = Math.min(kiMax, 48 - abrufe);
   const kiOpt = { budget: kiBudget, jetzt };
   if (ki !== undefined) kiOpt.client = ki;
   const kiErg = await kiBerichte(env, berichte, kiOpt);
