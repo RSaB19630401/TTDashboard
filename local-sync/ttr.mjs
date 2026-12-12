@@ -3,31 +3,24 @@
 // Nutzt die gespeicherte myTischtennis-Sitzung (local-sync/profil/mytischtennis). Ist sie abgelaufen,
 // meldest du dich im geöffneten Browser selbst an und klickst das Captcha selbst. Das Skript klickt kein Captcha.
 import { chromium } from 'playwright';
-import { PROFIL, istAngemeldet } from './mytt-sitzung.mjs';
-import { RANGLISTE, parseRanglisteTabelle } from '../worker/src/mytt.js';
+import { istAngemeldet } from './mytt-sitzung.mjs';
+import { profilOeffnen, ranglisteLesen, ttrBewerten } from './lib/mytt-ttr.mjs';
 import { hochladen } from './lib/upload.mjs';
 
 const nurPruefen = process.argv.includes('--nur-pruefen');
-const context = await chromium.launchPersistentContext(PROFIL, { headless: false });
+const context = await profilOeffnen(chromium, { sichtbar: true });
 try {
   const page = context.pages()[0] || await context.newPage();
-  await page.goto(RANGLISTE);
-  await page.getByRole('button', { name: /nur notwendige|ablehnen|reject/i }).first().click({ timeout: 1500 }).catch(() => {});
-  const leseTabelle = async () => {
-    await page.locator('table th').last().waitFor({ timeout: 30000 });
-    return parseRanglisteTabelle(await page.content());
-  };
-  let ergebnis = await leseTabelle();
-  if (ergebnis.wert !== 'TTR') {
+  let ergebnis = ttrBewerten(await ranglisteLesen(page));
+  if (ergebnis.status === 'abgelaufen') {
     console.log('myTischtennis zeigt nur den Q-TTR, du bist vermutlich nicht angemeldet.');
     console.log('Bitte im geöffneten Browser oben rechts anmelden und das Captcha selbst klicken (bis zu 3 Minuten).');
     const bis = Date.now() + 180000;
     while (Date.now() < bis && !(await istAngemeldet(page).catch(() => false))) await page.waitForTimeout(1000);
-    await page.goto(RANGLISTE);
-    ergebnis = await leseTabelle();
+    ergebnis = ttrBewerten(await ranglisteLesen(page));
   }
-  if (ergebnis.wert !== 'TTR') throw new Error('Die Rangliste zeigt keine Spalte „TTR“. Ist das Konto angemeldet und hat Premium?');
-  if (ergebnis.spieler.length < 10) throw new Error(`Nur ${ergebnis.spieler.length} Spieler erkannt – Seitenaufbau geändert?`);
+  if (ergebnis.status === 'abgelaufen') throw new Error('Die Rangliste zeigt keine Spalte „TTR“. Ist das Konto angemeldet und hat Premium?');
+  if (ergebnis.status !== 'ok') throw new Error(ergebnis.grund);
   console.log(`${ergebnis.spieler.length} Spieler mit TTR erkannt.`);
   if (nurPruefen) {
     console.log('Nur geprüft, nichts hochgeladen.');

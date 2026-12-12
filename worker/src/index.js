@@ -11,6 +11,8 @@ import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
 //   pins:<team>   -> verschlüsselt: [{date, home, guest, code, pin}]
 //   pinstand      -> Zeitpunkt (ISO) des letzten PIN-Uploads
+//   ttr           -> verschlüsselt: {stand, spieler:[{name, ttr, dRang}]} (myTischtennis Premium, vom PC-Sync)
+//   ttrstatus     -> {status:"ok"|"abgelaufen"|"fehler", seit, zuletzt, stand, grund?} letzter TTR-Versuch des PC-Syncs
 //   log:<iso>:<email> -> Abrufprotokoll (90 Tage)
 //   stammdaten    -> {"mitglieder":[{"name","email","rolle":"admin"|"mannschaftsfuehrer"|"spieler"}],
 //                     "mannschaften":[{"team":"Erwachsene","fuehrer":[{"name":"…","email":"…"}]}]}
@@ -176,8 +178,25 @@ export async function handle(request, env, deps = {}) {
     if (!timingSafeEqual(auth, `Bearer ${env.UPLOAD_TOKEN}`)) return reply(401, { error: 'nicht berechtigt' });
     const d = await request.json().catch(() => null);
     if (!Array.isArray(d?.spieler) || !d.spieler.length || d.spieler.some((s) => typeof s?.name !== 'string' || !Number.isFinite(s?.ttr))) return reply(400, { error: 'ungültige Daten' });
-    await env.TT.put('ttr', await encryptJson(env.PIN_KEY, { stand: new Date().toISOString(), spieler: d.spieler.map((s) => ({ name: s.name.slice(0, 80), ttr: s.ttr, dRang: s.dRang ?? null })) }));
+    const jetzt = new Date().toISOString();
+    await env.TT.put('ttr', await encryptJson(env.PIN_KEY, { stand: jetzt, spieler: d.spieler.map((s) => ({ name: s.name.slice(0, 80), ttr: s.ttr, dRang: s.dRang ?? null })) }));
+    await env.TT.put('ttrstatus', JSON.stringify({ status: 'ok', seit: jetzt, zuletzt: jetzt, stand: jetzt }));
     return reply(200, { ok: true, spieler: d.spieler.length });
+  }
+  // PC-Sync meldet, dass er den TTR nicht holen konnte (z. B. myTischtennis-Sitzung abgelaufen).
+  // Die letzten TTR-Werte bleiben erhalten; das Dashboard zeigt einen Hinweis mit ihrem Stand.
+  if (url.pathname === '/api/admin/ttr-status' && request.method === 'PUT') {
+    const auth = request.headers.get('authorization') || '';
+    if (!timingSafeEqual(auth, `Bearer ${env.UPLOAD_TOKEN}`)) return reply(401, { error: 'nicht berechtigt' });
+    const d = await request.json().catch(() => null);
+    if (!['abgelaufen', 'fehler'].includes(d?.status)) return reply(400, { error: 'ungültiger Status' });
+    const alt = await env.TT.get('ttrstatus', 'json');
+    const letzterTtrStand = async () => { const b = await env.TT.get('ttr'); return b ? (await decryptJson(env.PIN_KEY, b)).stand : null; };
+    const jetzt = new Date().toISOString();
+    const status = { status: d.status, seit: alt?.status === d.status ? alt.seit : jetzt, zuletzt: jetzt, stand: alt?.stand || await letzterTtrStand() };
+    if (typeof d.grund === 'string' && d.grund) status.grund = d.grund.slice(0, 200);
+    await env.TT.put('ttrstatus', JSON.stringify(status));
+    return reply(200, { ok: true });
   }
 
   if (url.pathname === '/apple-touch-icon.png' && request.method === 'GET') {
@@ -222,7 +241,7 @@ export async function handle(request, env, deps = {}) {
 
   if (url.pathname === '/api/me') {
     const d = await ladeSpieler();
-    return reply(200, { email, role, teams, pinStand: await env.TT.get('pinstand'), meine: meineMannschaften(email, stamm, laufendeMeldung(d?.meldungen)) });
+    return reply(200, { email, role, teams, pinStand: await env.TT.get('pinstand'), ttrStatus: await env.TT.get('ttrstatus', 'json'), meine: meineMannschaften(email, stamm, laufendeMeldung(d?.meldungen)) });
   }
 
   if (url.pathname === '/api/qttr' && request.method === 'GET') {

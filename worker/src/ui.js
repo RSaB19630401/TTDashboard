@@ -88,6 +88,7 @@ tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparen
 .matrix{overflow:auto;max-height:75vh;border-radius:18px;border:1px solid var(--line)}.matrix{display:inline-block;max-width:100%}.matrix table{border-collapse:separate;border-spacing:0;min-width:0;width:auto}.matrix td.z{min-width:34px}.matrix th.dreh{vertical-align:bottom;padding:8px 4px;min-width:34px}.matrix th.dreh span{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;display:inline-block}.matrix th.dreh.ersatz{background:#7d88b3}.matrix th.dreh small{font-weight:400}.matrix .fest{position:sticky;left:0;z-index:2;background:#fff;white-space:nowrap}.matrix thead th.fest{z-index:3;background:var(--blau)}.matrix td.z{text-align:center;white-space:nowrap}.matrix td.z.g{color:#2e7d32;font-weight:600}.matrix td.z.v{color:#c62828}.matrix tr.summe td{font-weight:700;border-top:2px solid var(--blau)}.matrix h4{margin:0}.scroll{overflow-x:auto;border-radius:18px}.scroll table{min-width:100%}td.rang{white-space:nowrap}
 .erzaehlung{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.erzaehlung h4{margin:0 0 4px;font:600 14px Roboto,system-ui,sans-serif;color:var(--muted)}.erzaehlung .titel{font:600 17px Roboto,system-ui,sans-serif;color:var(--blau);margin:4px 0}
 .abo{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 16px;margin:12px 0;font-size:14px}
+.banner{margin:6px 0 0;padding:5px 10px;border-radius:5px;border:1px solid #f0c36d;background:#fff8e1;color:#6d4c00;font-size:13px}.banner code{font-size:13px;background:#fff;padding:1px 4px;border-radius:3px}
 .warn{color:#b26a00}.warnliste{margin:8px 0;padding-left:18px}.ok{color:#2e7d32}
 .turnier .tkopf{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.marke-i,.marke-e{font:600 12px "Open Sans",system-ui,sans-serif;padding:2px 8px;border-radius:10px;background:#e8ecf8;color:var(--blau)}.marke-e{background:#fff3e0;color:#b26a00}
 .platz{display:grid;grid-template-columns:2.6em 1fr auto;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);align-items:center}.platz:last-child{border-bottom:0}
@@ -103,6 +104,7 @@ button.umrand{background:#fff;color:var(--blau);border:2px solid var(--blau)}but
 </style></head><body>
 <header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div><button id="aktualisieren" type="button" title="Aus click-TT aktualisieren" aria-label="Aus click-TT aktualisieren" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button></div>
 <div id="abrufstatus" class="meta" hidden></div>
+<div id="ttrhinweis" class="banner" role="status" hidden></div>
 <nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">TTR</button><button data-tab="training" aria-pressed="false">Training</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
 <select id="team" aria-label="Mannschaft" hidden></select></div></header>
 <main id="spiele"></main>
@@ -252,6 +254,8 @@ function zeigeQttr() {
     for (const [k, t] of sichten) { const b = el('button', { 'aria-pressed': String(qttrSicht === k), text: t }); b.onclick = () => { qttrSicht = k; zeigeQttr(); }; u.append(b); }
     wurzel.append(el('div', { class: 'filter' }, u));
   }
+  if (qttrSicht === 'ttr' && ttrProblem()) wurzel.append(el('p', { class: 'meta warn', text: '⚠ ' + ttrProblem() + ' Die Werte werden wieder aktuell, sobald die Anmeldung am PC erneuert ist.' }));
+  else if (qttrSicht === 'ttr' && Date.now() - new Date(d.ttr.stand) > 8 * 864e5) wurzel.append(el('p', { class: 'meta warn', text: '⚠ Die TTR-Werte sind älter als eine Woche (Stand ' + tagDE(d.ttr.stand) + ').' }));
   if (qttrSicht === 'ttr') { zeigeWertListe(wurzel, d.ttr, 'ttr', 'TTR', 'Tagesaktueller TTR aus myTischtennis (Premium), abgerufen am ', d); return; }
   if (qttrSicht === 'aktuell') { zeigeWertListe(wurzel, akt, 'qttr', 'Q-TTR', 'Aktueller Q-TTR aus der öffentlichen Vereinsrangliste von myTischtennis, abgerufen am ', d); return; }
   if (!d.spieler.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Q-TTR-Liste vorhanden. Sie kommt mit dem nächsten Abruf aus click-TT.' })); return; }
@@ -508,6 +512,24 @@ async function aktualisieren() {
 // Ein/Aus wird pro Gerät gemerkt; aktiv heißt S.team === '#M'.
 let MEINE = [];
 let PINSTAND = null;
+// Letzter TTR-Versuch des nächtlichen PC-Syncs (myTischtennis). Bei abgelaufener Sitzung bleiben die alten Werte stehen.
+let TTRSTATUS = null;
+const tagDE = (iso) => iso ? new Date(iso).toLocaleDateString('de-DE') : 'unbekannt';
+function ttrProblem() {
+  const s = TTRSTATUS;
+  if (!s || s.status === 'ok') return '';
+  const grund = s.status === 'abgelaufen' ? 'Die myTischtennis-Anmeldung ist abgelaufen' : 'Der TTR-Abruf von myTischtennis ist fehlgeschlagen' + (s.grund ? ' (' + s.grund + ')' : '');
+  return grund + ' (seit ' + tagDE(s.seit) + '). Angezeigt wird der TTR-Stand vom ' + tagDE(s.stand) + '.';
+}
+// Kurzer Hinweis im (mitlaufenden) Kopf, nur für Admins, weil nur Ralf am PC neu anmelden kann.
+function zeigeTtrHinweis(istAdmin) {
+  const b = document.getElementById('ttrhinweis'), s = TTRSTATUS;
+  b.hidden = !istAdmin || !ttrProblem(); if (b.hidden) return;
+  const kurz = (iso) => iso ? new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : '?';
+  b.replaceChildren(...(s.status === 'abgelaufen'
+    ? ['⚠ myTischtennis-Anmeldung abgelaufen (TTR-Stand ' + kurz(s.stand) + '). Am PC ', el('code', { text: 'npm run mytt-sitzung' }), ' ausführen, Captcha selbst klicken.']
+    : ['⚠ TTR-Abruf fehlgeschlagen' + (s.grund ? ' (' + s.grund + ')' : '') + ' (TTR-Stand ' + kurz(s.stand) + '). Am PC ', el('code', { text: 'npm run ttr' }), ' prüfen.']));
+}
 function meinKnopf(danach) {
   if (!MEINE.length) return null;
   const an = S.team === '#M';
@@ -889,6 +911,8 @@ function videoFormular(wurzel) {
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
   MEINE = me.meine || [];
   PINSTAND = me.pinStand || null;
+  TTRSTATUS = me.ttrStatus || null;
+  zeigeTtrHinweis(me.role === 'admin');
   try { if (MEINE.length && localStorage.getItem('meineMannschaft') === '1') S.team = '#M'; } catch {}
   if (me.role === 'admin') { const a = document.getElementById('aktualisieren'); a.hidden = false; a.onclick = aktualisieren; }
   document.getElementById('wer').textContent = me.email + (me.role === 'admin' ? ' · Admin' : '');

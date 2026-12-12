@@ -2,7 +2,9 @@
 // aktuellen Saison laden, einlesen und verschlüsselt zum PIN-Dienst hochladen.
 // Die PDFs bleiben nur im Arbeitsspeicher und werden nicht auf die Festplatte geschrieben.
 // Zusätzlich: Q-TTR-Liste (Downloads-Übersicht) und vereinsweite Mannschaftsmeldung Vor-/Rückrunde.
-// Optionen: --nur-pruefen (kein Upload), --sichtbar (Browser anzeigen), --saison=2026/27
+// Danach: tagesaktueller TTR aus myTischtennis mit der gespeicherten Sitzung (lib/mytt-ttr.mjs).
+// Optionen: --nur-pruefen (kein Upload), --sichtbar (Browser anzeigen), --saison=2026/27,
+//           --ohne-ttr (myTischtennis auslassen), --ttr-sichtbar (myTischtennis-Abruf im Fenster)
 import { chromium } from 'playwright';
 import { laden, ladenOptional } from './lib/zugang.mjs';
 import { anmelden } from './lib/login.mjs';
@@ -12,6 +14,7 @@ import { hochladen } from './lib/upload.mjs';
 import { clickttSeitenAbgleichen } from './lib/clicktt-seiten.mjs';
 import { qttrListeAuswerten } from './lib/qttr.mjs';
 import { meldungAuswerten } from './lib/meldung-pdf.mjs';
+import { ttrAbrufen } from './lib/mytt-ttr.mjs';
 
 // Lädt eine PDF über ihre Adresse; Fallback: in eigenem Tab öffnen und Download abfangen.
 async function ladePdf(context, href) {
@@ -128,4 +131,22 @@ try {
   process.exitCode = 1;
 } finally {
   await browser.close();
+}
+
+// Tagesaktueller TTR (myTischtennis Premium). Läuft auch, wenn click-TT oben fehlschlug.
+// Ist die Sitzung abgelaufen, bleibt der letzte TTR-Stand im Dashboard und es zeigt einen Hinweis.
+// Das bricht den Sync nicht ab (Exit-Code bleibt), denn neu anmelden kann nur Ralf selbst (Captcha).
+if (!process.argv.includes('--ohne-ttr')) {
+  const t = await ttrAbrufen(chromium, { sichtbar: process.argv.includes('--ttr-sichtbar') });
+  if (t.status === 'ok') console.log(`TTR: ${t.spieler.length} Spieler aus myTischtennis gelesen.`);
+  else if (t.status === 'abgelaufen') console.log('TTR übersprungen: myTischtennis-Sitzung abgelaufen. Bitte am PC „npm run mytt-sitzung“ ausführen und das Captcha selbst klicken.');
+  else console.log(`TTR übersprungen: ${t.grund}`);
+  if (nurPruefen) console.log('Nur geprüft, TTR nicht hochgeladen.');
+  else {
+    const r = t.status === 'ok'
+      ? await hochladen({ spieler: t.spieler }, '/api/admin/ttr')
+      : await hochladen({ status: t.status, grund: t.grund }, '/api/admin/ttr-status');
+    if (t.status === 'ok') console.log(r.ok ? 'TTR hochgeladen.' : `TTR nicht hochgeladen: ${r.grund}`);
+    else if (!r.ok) console.log(`Hinweis fürs Dashboard nicht gesendet: ${r.grund}`);
+  }
 }
