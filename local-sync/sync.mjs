@@ -9,6 +9,7 @@ import { anmelden } from './lib/login.mjs';
 import { aktuelleSaison } from './lib/saison.mjs';
 import { pdfZuZeilen, zeilenAuswerten, zusammenfuehren } from './lib/pdf.mjs';
 import { hochladen } from './lib/upload.mjs';
+import { clickttSeitenAbgleichen } from './lib/clicktt-seiten.mjs';
 import { qttrListeAuswerten } from './lib/qttr.mjs';
 import { meldungAuswerten } from './lib/meldung-pdf.mjs';
 
@@ -114,6 +115,13 @@ try {
       const r2 = await hochladen(spielerDaten, '/api/admin/spieler');
       console.log(r2.ok ? 'Q-TTR und Meldungen hochgeladen.' : `Q-TTR/Meldungen nicht hochgeladen: ${r2.grund}`);
     }
+    // Spielplan, Tabellen und Spielberichte fürs Dashboard (click-TT sperrt den Abruf aus der Cloud).
+    try {
+      const r3 = await clickttSeitenAbgleichen(context);
+      console.log(r3.ok ? `Spiele aktualisiert: ${r3.ergebnis.spiele} Spiele, ${r3.ergebnis.berichte} Spielberichte (${r3.seiten} Seiten).`
+        : `Spiele nicht aktualisiert: ${r3.grund}`);
+      for (const h of r3.ergebnis?.hinweise || []) console.log(`    Hinweis: ${h}`);
+    } catch (e) { console.log(`Spiele nicht aktualisiert: ${e.message}`); process.exitCode = 1; }
   }
 } catch (e) {
   console.error(`Abruf fehlgeschlagen: ${e.message}`);

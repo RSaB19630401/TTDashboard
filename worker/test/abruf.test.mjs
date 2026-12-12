@@ -71,3 +71,38 @@ test('Leerer Spielplan bricht ab, ohne gespeicherte Daten zu überschreiben', as
   await assert.rejects(abrufen(env, { holen: async () => new Response('<html></html>'), pause: 0 }), /leer/);
   assert.equal(env.TT.m.get('spiele'), '{"spiele":[1]}');
 });
+
+test('Seiten vom PC: fehlende Seiten werden gemeldet, erst vollständig wird gespeichert', async () => {
+  const env = { TT: memoryKV() };
+  const { holen: quelle } = fakeFetch();
+  const keinNetz = async (url) => { if (url.includes('click-tt')) throw new Error('kein click-TT-Abruf erlaubt'); return quelle(url, { headers: {} }); };
+  const jetzt = new Date('2026-12-06T03:10:00Z');
+  const seiten = {};
+  let r;
+  for (let runde = 0; runde < 5; runde++) {
+    r = await abrufen(env, { holen: keinNetz, pause: 0, jetzt, seiten, sammeln: true, kiBudget: 0 });
+    if (!r.fehlendeSeiten) break;
+    assert.equal(env.TT.m.get('spiele'), undefined);
+    for (const p of r.fehlendeSeiten) seiten[p] = await (await quelle('https://battv.click-tt.de/cgi-bin/WebObjects/nuLigaTTDE.woa/wa/' + p, { headers: {} })).text();
+  }
+  assert.ok(!r.fehlendeSeiten);
+  assert.equal(r.spiele, 4);
+  assert.ok(JSON.parse(env.TT.m.get('spiele')).spiele.length === 4);
+});
+
+test('Gespeicherte Seiten werden ohne click-TT-Abruf genutzt', async () => {
+  const env = { TT: memoryKV() };
+  const { holen: quelle } = fakeFetch();
+  const jetzt = new Date('2026-12-06T03:10:00Z');
+  const seiten = {};
+  for (let i = 0; i < 5; i++) {
+    const r = await abrufen(env, { holen: quelle, pause: 0, jetzt, seiten, sammeln: true, kiBudget: 0 });
+    if (!r.fehlendeSeiten) break;
+    for (const p of r.fehlendeSeiten) seiten[p] = await (await quelle('https://x/wa/' + p, { headers: {} })).text();
+  }
+  env.TT.m.set('clicktt:seiten', JSON.stringify(seiten));
+  const urls = [];
+  const r = await abrufen(env, { holen: async (u, o) => { urls.push(u); return quelle(u, o); }, pause: 0, jetzt, ki: null });
+  assert.equal(r.spiele, 4);
+  assert.ok(!urls.some((u) => u.includes('click-tt')));
+});

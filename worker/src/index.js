@@ -2,7 +2,7 @@ import { encryptJson, decryptJson } from './crypto.js';
 import { getCerts, verifyAccessJwt } from './access.js';
 import { HTML } from './ui.js';
 import { ICON_PNG } from './icon.js';
-import { abrufen } from './abruf.js';
+import { abrufen, SEITEN_KEY, SEITEN_TTL } from './abruf.js';
 import { ics, mannschaftsName } from './spiele.js';
 import { pruefeTurnierEintrag, MAX_EINTRAEGE } from './turniere.js';
 import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
@@ -126,6 +126,22 @@ export async function handle(request, env, deps = {}) {
     // Zeitpunkt des letzten Uploads, damit die App einen veralteten Stand anzeigen kann.
     await env.TT.put('pinstand', new Date().toISOString());
     return reply(200, { ok: true, teams: Object.keys(byTeam).length });
+  }
+
+  // Öffentliche click-TT-Seiten vom PC-Sync (click-TT sperrt Abrufe aus dem Worker seit 2026-12-11).
+  // Antwort nennt fehlende Seiten; der Sync holt sie und schickt alles erneut, bis nichts mehr fehlt.
+  if (url.pathname === '/api/admin/clicktt' && request.method === 'PUT') {
+    const auth = request.headers.get('authorization') || '';
+    if (!timingSafeEqual(auth, `Bearer ${env.UPLOAD_TOKEN}`)) return reply(401, { error: 'nicht berechtigt' });
+    const body = await request.json().catch(() => null);
+    const seiten = body?.seiten;
+    if (!seiten || typeof seiten !== 'object' || Object.values(seiten).some((v) => typeof v !== 'string')) return reply(400, { error: 'ungültige Seiten' });
+    try {
+      // KI-Texte schreibt der nächtliche Cron aus den gespeicherten Seiten (sonst dauert der Upload zu lange).
+      const r = await (deps.abrufen || abrufen)(env, { seiten, sammeln: true, kiBudget: 0 });
+      if (!r.fehlendeSeiten) await env.TT.put(SEITEN_KEY, JSON.stringify(seiten), { expirationTtl: SEITEN_TTL });
+      return reply(200, r);
+    } catch (e) { return reply(502, { error: e.message }); }
   }
 
   if (url.pathname === '/api/admin/spieler' && request.method === 'PUT') {

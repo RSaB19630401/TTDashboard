@@ -312,3 +312,17 @@ test('Meine Mannschaft: /api/me liefert Mannschaften, Stammdaten speichern das F
   assert.deepEqual(g.spielerNamen, ['Muster, Max']);
   assert.deepEqual(g.zuordnung['max@example.org'], ['Erwachsene II']);
 });
+
+test('Upload click-TT-Seiten: nur mit Token, gibt fehlende Seiten weiter und speichert erst vollständige', async () => {
+  const env = setup();
+  const put = (body, auth = 'Bearer dummy-upload-token-for-tests') => handle(req('/api/admin/clicktt', { method: 'PUT', headers: { authorization: auth }, body: JSON.stringify(body) }), env, deps2);
+  let antwort = { fehlendeSeiten: ['clubMeetings?x=1'] };
+  const deps2 = { ...deps, abrufen: async (e, o) => { assert.equal(o.sammeln, true); return antwort; } };
+  assert.equal((await put({ seiten: {} }, 'Bearer falsch')).status, 401);
+  assert.equal((await put({ seiten: { a: 1 } })).status, 400);
+  assert.deepEqual(await (await put({ seiten: {} })).json(), { fehlendeSeiten: ['clubMeetings?x=1'] });
+  assert.equal(env.TT.m.get('clicktt:seiten'), undefined);
+  antwort = { spiele: 4 };
+  assert.equal((await put({ seiten: { 'clubMeetings?x=1': '<html>' } })).status, 200);
+  assert.ok(env.TT.m.get('clicktt:seiten').includes('clubMeetings'));
+});
