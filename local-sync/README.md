@@ -35,6 +35,16 @@ am Ende auch die öffentlichen Seiten (Spielplan, Tabellen, Spielberichte, Spiel
 Der Worker sagt, welche Seiten fehlen; der Sync holt sie mit 1,5 s Pause. Die Seiten bleiben 3 Tage im
 Worker, damit der nächtliche Lauf daraus KI-Berichte schreiben kann.
 
+## Aktueller TTR (myTischtennis) im nächtlichen Sync
+Am Ende holt `npm run sync` ohne Fenster auch den tagesaktuellen TTR aus myTischtennis, mit der gespeicherten
+Sitzung aus `profil/mytischtennis`. Das Captcha wird dabei nie bearbeitet:
+- Sitzung gültig: TTR wird hochgeladen, das Dashboard zeigt den neuen Stand.
+- Sitzung abgelaufen: TTR wird übersprungen, der Rest des Syncs läuft normal. Die alten TTR-Werte bleiben
+  stehen und das Dashboard zeigt Admins oben einen Hinweis. Dann einmal `npm run mytt-sitzung` ausführen und
+  das Captcha selbst klicken (oder `npm run ttr`, das gleich hochlädt). Ab der nächsten Nacht läuft es wieder mit.
+- `--ohne-ttr` lässt den Schritt aus, `--ttr-sichtbar` zeigt dabei das Browserfenster (zur Fehlersuche).
+Hinweis: Während `npm run mytt-sitzung` oder `npm run ttr` offen ist, ist das Profil belegt und der Sync überspringt den TTR.
+
 ## Danach (folgt)
 `npm run sync`: Login mit gespeicherten Zugangsdaten, PDF laden, einlesen,
 verschlüsselt an den PIN-Dienst hochladen. Per Windows-Aufgabenplanung täglich.

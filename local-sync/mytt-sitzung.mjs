@@ -5,8 +5,9 @@
 // und wird von späteren Abrufen wiederverwendet, solange myTischtennis sie gültig lässt.
 import { chromium } from 'playwright';
 import { laden } from './lib/zugang.mjs';
+import { PROFIL } from './lib/mytt-ttr.mjs';
 
-export const PROFIL = 'profil/mytischtennis';
+export { PROFIL };
 const START = 'https://www.mytischtennis.de/';
 
 export async function istAngemeldet(page) {

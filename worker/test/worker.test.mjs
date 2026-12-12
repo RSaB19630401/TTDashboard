@@ -240,6 +240,39 @@ test('TTR-Upload: nur mit Token, verschlüsselt, über /api/qttr lesbar', async 
   assert.equal(j.ttr.spieler[0].ttr, 1678);
 });
 
+test('TTR-Status: abgelaufene Sitzung behält alte Werte, Erfolg setzt zurück', async () => {
+  const env = setup();
+  await upload(env);
+  const put = (pfad, daten, tok = 'dummy-upload-token-for-tests') => handle(req(pfad, { method: 'PUT', headers: { authorization: `Bearer ${tok}` }, body: JSON.stringify(daten) }), env, deps);
+  const me = async () => (await handle(req('/api/me', { headers: { 'cf-access-jwt-assertion': await token('ralf@example.org') } }), env, deps)).json();
+  assert.equal((await put('/api/admin/ttr-status', { status: 'abgelaufen' }, 'falsch')).status, 401);
+  assert.equal((await put('/api/admin/ttr-status', { status: 'irgendwas' })).status, 400);
+  assert.equal((await put('/api/admin/ttr', { spieler: [{ name: 'Muster, Anna', ttr: 1678 }] })).status, 200);
+  const stand = (await me()).ttrStatus.stand;
+  assert.equal((await me()).ttrStatus.status, 'ok');
+  assert.equal((await put('/api/admin/ttr-status', { status: 'abgelaufen' })).status, 200);
+  const s1 = (await me()).ttrStatus;
+  assert.equal(s1.status, 'abgelaufen');
+  assert.equal(s1.stand, stand);
+  await put('/api/admin/ttr-status', { status: 'abgelaufen' });
+  assert.equal((await me()).ttrStatus.seit, s1.seit);
+  assert.ok(env.TT.m.get('ttr'), 'alte TTR-Werte bleiben');
+  await put('/api/admin/ttr', { spieler: [{ name: 'Muster, Anna', ttr: 1690 }] });
+  assert.equal((await me()).ttrStatus.status, 'ok');
+});
+
+test('TTR-Status ohne neuen Upload übernimmt den Stand der gespeicherten Werte', async () => {
+  const env = setup();
+  await upload(env);
+  await handle(req('/api/admin/ttr', { method: 'PUT', headers: { authorization: 'Bearer dummy-upload-token-for-tests' }, body: JSON.stringify({ spieler: [{ name: 'A, B', ttr: 1500 }] }) }), env, deps);
+  env.TT.m.delete('ttrstatus');
+  await handle(req('/api/admin/ttr-status', { method: 'PUT', headers: { authorization: 'Bearer dummy-upload-token-for-tests' }, body: JSON.stringify({ status: 'fehler', grund: 'Zeitüberschreitung' }) }), env, deps);
+  const s = JSON.parse(env.TT.m.get('ttrstatus'));
+  assert.equal(s.status, 'fehler');
+  assert.equal(s.grund, 'Zeitüberschreitung');
+  assert.ok(s.stand);
+});
+
 test('Seitenskript ist gültiges JavaScript', async () => {
   const { HTML } = await import('../src/ui.js');
   const skript = HTML.match(/<script>([\s\S]*)<\/script>/)[1];
