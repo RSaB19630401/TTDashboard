@@ -10,6 +10,7 @@ import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
 // KV-Schema (Namespace TT):
 //   user:<email>  -> {"role":"admin"} | {"role":"captain","teams":["Herren I"]}
 //   pins:<team>   -> verschlüsselt: [{date, home, guest, code, pin}]
+//   pinstand      -> Zeitpunkt (ISO) des letzten PIN-Uploads
 //   log:<iso>:<email> -> Abrufprotokoll (90 Tage)
 //   stammdaten    -> {"mitglieder":[{"name","email","rolle":"admin"|"mannschaftsfuehrer"|"spieler"}],
 //                     "mannschaften":[{"team":"Erwachsene","fuehrer":[{"name":"…","email":"…"}]}]}
@@ -122,6 +123,8 @@ export async function handle(request, env, deps = {}) {
       if (!Array.isArray(games)) return reply(400, { error: `ungültige Daten für ${team}` });
       await env.TT.put(`pins:${team}`, await encryptJson(env.PIN_KEY, games));
     }
+    // Zeitpunkt des letzten Uploads, damit die App einen veralteten Stand anzeigen kann.
+    await env.TT.put('pinstand', new Date().toISOString());
     return reply(200, { ok: true, teams: Object.keys(byTeam).length });
   }
 
@@ -203,7 +206,7 @@ export async function handle(request, env, deps = {}) {
 
   if (url.pathname === '/api/me') {
     const d = await ladeSpieler();
-    return reply(200, { email, role, teams, meine: meineMannschaften(email, stamm, laufendeMeldung(d?.meldungen)) });
+    return reply(200, { email, role, teams, pinStand: await env.TT.get('pinstand'), meine: meineMannschaften(email, stamm, laufendeMeldung(d?.meldungen)) });
   }
 
   if (url.pathname === '/api/qttr' && request.method === 'GET') {

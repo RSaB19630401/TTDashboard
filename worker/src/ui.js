@@ -123,6 +123,10 @@ function zeige() {
   const liste = document.getElementById('liste');
   liste.replaceChildren();
   const k = meinKnopf(zeige); if (k) liste.append(el('div', { class: 'filter' }, k));
+  if (PINSTAND) {
+    const t = new Date(PINSTAND), alt = Date.now() - t > 2 * 864e5;
+    liste.append(el('p', { class: 'meta' + (alt ? ' warn' : ''), text: 'Stand der Spielcodes und PINs: ' + t.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + (alt ? ' – älter als 2 Tage, bitte vor dem Spiel mit click-TT abgleichen' : '') }));
+  }
   sel.disabled = S.team === '#M';
   const auswahl = S.team === '#M' ? MEINE.filter(t => daten[t]) : [sel.value];
   for (const team of auswahl) {
@@ -503,6 +507,7 @@ async function aktualisieren() {
 // „Meine Mannschaft“: Mannschaften der angemeldeten Person (vom Server aus Mitgliederliste + click-TT-Meldung).
 // Ein/Aus wird pro Gerät gemerkt; aktiv heißt S.team === '#M'.
 let MEINE = [];
+let PINSTAND = null;
 function meinKnopf(danach) {
   if (!MEINE.length) return null;
   const an = S.team === '#M';
@@ -883,6 +888,7 @@ function videoFormular(wurzel) {
   const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
   if (!me) { document.getElementById('wer').textContent = 'Kein Zugriff. Bitte beim Verein freischalten lassen.'; return; }
   MEINE = me.meine || [];
+  PINSTAND = me.pinStand || null;
   try { if (MEINE.length && localStorage.getItem('meineMannschaft') === '1') S.team = '#M'; } catch {}
   if (me.role === 'admin') { const a = document.getElementById('aktualisieren'); a.hidden = false; a.onclick = aktualisieren; }
   document.getElementById('wer').textContent = me.email + (me.role === 'admin' ? ' · Admin' : '');

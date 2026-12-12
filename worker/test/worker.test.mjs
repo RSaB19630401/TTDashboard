@@ -52,6 +52,16 @@ test('Upload speichert verschlüsselt', async () => {
   assert.ok(!env.TT.m.get('pins:Herren I').includes('1111'));
 });
 
+test('Upload merkt sich den Stand, /api/me liefert ihn', async () => {
+  const env = setup(); await upload(env);
+  const stand = env.TT.m.get('pinstand');
+  assert.ok(stand && !Number.isNaN(Date.parse(stand)));
+  const me = await (await handle(req('/api/me', { headers: { 'cf-access-jwt-assertion': await token('mf1@example.org') } }), env, deps)).json();
+  assert.equal(me.pinStand, stand);
+  const r = await handle(req('/api/pins', { headers: { 'cf-access-jwt-assertion': await token('mf1@example.org') } }), env, deps);
+  assert.deepEqual(Object.keys(await r.json()).sort(), ['Herren I', 'Herren II']);
+});
+
 test('Upload ohne gültiges Token wird abgelehnt', async () => {
   const env = setup();
   const r = await handle(req('/api/admin/pins', { method: 'PUT', headers: { authorization: 'Bearer falsch' }, body: '{}' }), env, deps);
