@@ -45,6 +45,20 @@ Sitzung aus `profil/mytischtennis`. Das Captcha wird dabei nie bearbeitet:
 - `--ohne-ttr` lässt den Schritt aus, `--ttr-sichtbar` zeigt dabei das Browserfenster (zur Fehlersuche).
 Hinweis: Während `npm run mytt-sitzung` oder `npm run ttr` offen ist, ist das Profil belegt und der Sync überspringt den TTR.
 
-## Danach (folgt)
-`npm run sync`: Login mit gespeicherten Zugangsdaten, PDF laden, einlesen,
-verschlüsselt an den PIN-Dienst hochladen. Per Windows-Aufgabenplanung täglich.
+## Täglich automatisch (Windows-Aufgabenplanung)
+Einmal im Ordner `local-sync` ausführen:
+
+    npm run aufgabe-einrichten -- -Uhrzeit 07:00 -Jetzt
+
+Das legt die Aufgabe „TTDashboard Sync“ an, die täglich zur angegebenen Uhrzeit `node sync.mjs` startet
+(`-Jetzt` startet sie zum Test sofort einmal). Eigenschaften:
+- Läuft unter deinem Benutzer und nur, wenn du angemeldet bist. So kommt sie an die Zugangsdaten in der
+  Anmeldeinformationsverwaltung, und Windows speichert kein Passwort.
+- War der PC zur Uhrzeit aus, läuft sie nach, sobald er wieder an ist. Schlägt ein Lauf fehl, versucht sie es
+  bis zu zweimal im Abstand von 15 Minuten erneut. Nach 30 Minuten wird abgebrochen.
+- Protokoll jedes Laufs: `out\sync-JJJJ-MM-TT_HHMM.log` (die letzten 30 bleiben liegen).
+- `npm run aufgabe-einrichten -- -Status` zeigt letzten und nächsten Lauf und das Ende des neuesten Protokolls.
+- `npm run aufgabe-einrichten -- -Uhrzeit 18:30` ändert die Uhrzeit, `-- -Entfernen` löscht die Aufgabe.
+
+Von Hand bleibt nur: Wenn das Dashboard meldet, dass die myTischtennis-Sitzung abgelaufen ist,
+einmal `npm run mytt-sitzung` ausführen und das Captcha selbst klicken. Alles andere läuft weiter.

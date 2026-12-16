@@ -15,7 +15,8 @@
     "pindienst-einrichten": "node pindienst-einrichten.mjs",
     "test": "node --test lib/*.test.mjs",
     "mytt-erkunden": "node mytt-erkunden.mjs",
-    "ttr": "node ttr.mjs"
+    "ttr": "node ttr.mjs",
+    "aufgabe-einrichten": "powershell -NoProfile -ExecutionPolicy Bypass -File aufgabe-einrichten.ps1"
   },
   "dependencies": {
     "@napi-rs/keyring": "1.3.0",
