@@ -311,7 +311,17 @@ function qttrZumStichtag(name, runde) {
 }
 function ausgangsstand() {
   const d = M.daten;
-  if (d.clicktt) return { gruppen: kopieTief(d.clicktt), quelle: 'click-TT-Meldung ' + (M.runde === 'rueckrunde' ? 'Rückrunde' : 'Vorrunde') };
+  if (d.clicktt) {
+    // Die Q-TTR im Meldungs-PDF können älter sein als der Stichtag der Runde: mit der Q-TTR-Liste abgleichen.
+    const gruppen = kopieTief(d.clicktt); let neu = 0;
+    for (const g of gruppen) for (const t of g.mannschaften) for (const s of t.spieler) {
+      const w = qttrZumStichtag(s.name, M.runde); if (w.qttr == null || w.vorlaeufig) continue;
+      if (s.qttr !== w.qttr) neu++;
+      s.qttr = w.qttr; s.wenigEinsaetze = !!w.wenigEinsaetze;
+    }
+    const tag = M.runde === 'rueckrunde' ? '11.12.' : '11.05.';
+    return { gruppen, quelle: 'click-TT-Meldung ' + (M.runde === 'rueckrunde' ? 'Rückrunde' : 'Vorrunde') + (neu ? ', ' + neu + ' Q-TTR auf den Stichtag ' + tag + ' aktualisiert' : '') };
+  }
   if (M.runde === 'rueckrunde' && d.vorrunde) {
     let vorlaeufig = false;
     const gruppen = kopieTief(d.vorrunde);
