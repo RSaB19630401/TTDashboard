@@ -1,6 +1,6 @@
 // Mobile Oberfläche für Spielcodes und PINs. Daten kommen per /api/pins (nur eigene Mannschaften).
 import { LOGO } from './logo.js';
-import { TOLERANZ, lesePosition, kopie, verschiebe, pruefe } from './meldung.js';
+import { TOLERANZ, lesePosition, kopie, verschiebe, spielstaerke, ohneWert, pruefe } from './meldung.js';
 import { mannschaftsName, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
 import { PLAETZE, turniereGruppieren, berichtText } from './turniere.js';
 import { KATEGORIEN, FAEHIGKEITEN, youtubeInfo, videosSortieren } from './videos.js';
@@ -13,6 +13,8 @@ const TOLERANZ = ${JSON.stringify(TOLERANZ)};
 ${lesePosition.toString()}
 const kopie = ${kopie.toString()};
 ${verschiebe.toString()}
+${spielstaerke.toString()}
+${ohneWert.toString()}
 ${pruefe.toString()}
 ${mannschaftsName.toString()}
 ${mannschaftsRang.toString()}
@@ -397,22 +399,62 @@ function zeigeMeldung() {
     const wer = el('select', { 'aria-label': 'Spieler hinzufügen' }, new Option('Spieler hinzufügen …', ''), ...kandidaten.map(s => new Option(s.name + ' (' + s.jahrgang + ', ' + (qttrZumStichtag(s.name, M.runde).qttr ?? '–') + ')', s.name)));
     const wohin = el('input', { class: 'pos', placeholder: '3.6', 'aria-label': 'an Position', inputmode: 'decimal' });
     const dazu = el('button', { class: 'klein', text: 'einfügen' });
+    // Fügt einen Spieler an einer Position ein; eine neue Mannschaft entsteht nur direkt hinter der letzten.
+    const einfuegen = (posText, spieler) => {
+      const p = lesePosition(posText); const t = gruppe.mannschaften[p.mannschaft - 1];
+      if (!t && p.mannschaft !== gruppe.mannschaften.length + 1) throw new Error('Mannschaft ' + p.mannschaft + ' gibt es nicht');
+      const laenge = t ? t.spieler.length : 0;
+      if (p.platz < 1 || p.platz > laenge + 1) throw new Error('Position höchstens ' + p.mannschaft + '.' + (laenge + 1));
+      const ziel = t || { name: M.klasse + ' ' + p.mannschaft, spieler: [] }; if (!t) gruppe.mannschaften.push(ziel);
+      ziel.spieler.splice(p.platz - 1, 0, spieler);
+    };
     dazu.onclick = () => {
       try {
         const sp = kandidaten.find(s => s.name === wer.value); if (!sp) throw new Error('Bitte einen Spieler wählen');
-        const p = lesePosition(wohin.value); const t = gruppe.mannschaften[p.mannschaft - 1];
-        if (!t) { if (p.mannschaft !== gruppe.mannschaften.length + 1) throw new Error('Mannschaft ' + p.mannschaft + ' gibt es nicht'); }
-        const ziel = t || { name: M.klasse + ' ' + p.mannschaft, spieler: [] }; if (!t) gruppe.mannschaften.push(ziel);
-        if (p.platz < 1 || p.platz > ziel.spieler.length + 1) throw new Error('Position höchstens ' + p.mannschaft + '.' + (ziel.spieler.length + 1));
         const w = qttrZumStichtag(sp.name, M.runde);
-        ziel.spieler.splice(p.platz - 1, 0, { name: sp.name, jahrgang: sp.jahrgang, qttr: w.qttr, wenigEinsaetze: !!w.wenigEinsaetze, vermerke: [], neu: true });
+        einfuegen(wohin.value, { name: sp.name, jahrgang: sp.jahrgang, qttr: w.qttr, wenigEinsaetze: !!w.wenigEinsaetze, vermerke: [], neu: true });
         M.hinweis = sp.name + ' auf ' + wohin.value + ' eingefügt.';
+      } catch (e) { M.hinweis = '⚠ ' + e.message; }
+      zeigeMeldung();
+    };
+    // Spieler ohne Q-TTR (z. B. Neuzugang, noch nicht in der Q-TTR-Liste): Name frei, Wert nur aus der Einstufung des Verbands.
+    const zahlOderNull = (text) => { const t = String(text).trim(); if (!t) return null; const n = Number(t); if (!Number.isInteger(n) || n < 0 || n > 3500) throw new Error('„' + t + '“ ist kein gültiger TTR-Wert'); return n; };
+    const neuName = el('input', { placeholder: 'Nachname, Vorname', 'aria-label': 'Name des Spielers ohne Q-TTR', style: 'flex:1;min-width:10em' });
+    const neuJahr = el('input', { class: 'pos', placeholder: 'Jahrg.', 'aria-label': 'Jahrgang', inputmode: 'numeric' });
+    const neuWert = el('input', { class: 'pos', placeholder: 'Einst.', 'aria-label': 'Einstufung durch den Verband (leer, solange sie fehlt)', inputmode: 'numeric' });
+    const neuPos = el('input', { class: 'pos', placeholder: '4.7', 'aria-label': 'an Position', inputmode: 'decimal' });
+    const neuLos = el('button', { class: 'klein', text: 'ohne Q-TTR einfügen' });
+    neuLos.onclick = () => {
+      try {
+        const name = neuName.value.trim().replace(/\\s+/g, ' ');
+        if (!/^[^,]+,\\s*\\S/.test(name)) throw new Error('Bitte den Namen als „Nachname, Vorname“ eingeben');
+        if (gruppe.mannschaften.some(t => t.spieler.some(s => s.name === name))) throw new Error(name + ' steht bereits in der Meldung');
+        const jahr = neuJahr.value.trim(); if (jahr && !/^(19|20)\\d\\d$/.test(jahr)) throw new Error('Jahrgang bitte vierstellig, z. B. 2011');
+        const einstufung = zahlOderNull(neuWert.value);
+        einfuegen(neuPos.value, { name, jahrgang: jahr ? Number(jahr) : null, qttr: null, einstufung, ohneQttr: true, vermerke: [], neu: true });
+        M.hinweis = name + ' (ohne Q-TTR' + (einstufung != null ? ', Einstufung ' + einstufung : ', Einstufung durch den Verband steht aus') + ') auf ' + neuPos.value + ' eingefügt.';
+      } catch (e) { M.hinweis = '⚠ ' + e.message; }
+      zeigeMeldung();
+    };
+    // Einstufung nachtragen oder ändern, sobald der Verband sie mitteilt (nur für Spieler ohne Q-TTR).
+    const einstPos = el('input', { class: 'pos', placeholder: '4.7', 'aria-label': 'Position des Spielers', inputmode: 'decimal' });
+    const einstWert = el('input', { class: 'pos', placeholder: 'Wert', 'aria-label': 'Einstufung durch den Verband', inputmode: 'numeric' });
+    const einstLos = el('button', { class: 'klein', text: 'Einstufung eintragen' });
+    einstLos.onclick = () => {
+      try {
+        const p = lesePosition(einstPos.value); const t = gruppe.mannschaften[p.mannschaft - 1]; const s = t && t.spieler[p.platz - 1];
+        if (!s) throw new Error('Position ' + einstPos.value + ' ist nicht besetzt');
+        if (typeof s.qttr === 'number') throw new Error(s.name + ' hat einen Q-TTR (' + s.qttr + '), eine Einstufung ist nicht nötig');
+        s.einstufung = zahlOderNull(einstWert.value);
+        M.hinweis = s.einstufung == null ? 'Einstufung bei ' + s.name + ' entfernt.' : 'Einstufung ' + s.einstufung + ' bei ' + s.name + ' eingetragen.';
       } catch (e) { M.hinweis = '⚠ ' + e.message; }
       zeigeMeldung();
     };
     wurzel.append(el('div', { class: 'werkzeug' }, von, el('span', { text: '→' }), nach, los),
       el('div', { class: 'werkzeug' }, entfPos, entf),
-      el('div', { class: 'werkzeug' }, wer, el('span', { text: 'auf' }), wohin, dazu));
+      el('div', { class: 'werkzeug' }, wer, el('span', { text: 'auf' }), wohin, dazu),
+      el('div', { class: 'werkzeug' }, neuName, neuJahr, neuWert, el('span', { text: 'auf' }), neuPos, neuLos),
+      el('div', { class: 'werkzeug' }, einstPos, einstWert, einstLos));
   }
   if (M.hinweis) wurzel.append(el('p', { class: M.hinweis.startsWith('⚠') ? 'fehler' : 'meta', text: M.hinweis }));
 
@@ -420,6 +462,8 @@ function zeigeMeldung() {
   wurzel.append(verstoesse.length
     ? el('div', {}, el('p', { class: 'warn', text: verstoesse.length + ' Hinweis(e) zur Reihenfolge (Toleranz ' + TOLERANZ.innerhalb + ' innerhalb, ' + TOLERANZ.uebergreifend + ' mannschaftsübergreifend):' }), el('ul', { class: 'warnliste' }, ...verstoesse.map(v => el('li', { class: 'warn', text: v.text }))))
     : el('p', { class: 'ok', text: 'Reihenfolge nach Q-TTR in Ordnung.' }));
+  const offen = ohneWert(gruppe);
+  if (offen.length) wurzel.append(el('p', { class: 'meta warn', text: 'Ohne Q-TTR und ohne Einstufung, deshalb nicht geprüft: ' + offen.map(o => o.name + ' (' + o.pos + ')').join(', ') + '. Die Einstufung nimmt der Verband vor.' }));
 
   gruppe.mannschaften.forEach((t, i) => {
     const box = el('section', { class: 'team' }, el('h3', { text: t.name + ' (' + t.spieler.length + ')' }));
@@ -429,9 +473,9 @@ function zeigeMeldung() {
       const anders = alt !== pos;
       box.append(el('div', { class: 'zeile' + (anders ? ' neu' : '') },
         el('span', { class: 'p', text: pos }),
-        el('span', { class: 'zahl', text: s.qttr == null ? '–' : s.qttr + (s.wenigEinsaetze ? '*' : '') }),
+        el('span', { class: 'zahl', text: s.qttr != null ? s.qttr + (s.wenigEinsaetze ? '*' : '') : (s.einstufung != null ? s.einstufung + ' E' : '–') }),
         el('span', { text: s.name }),
-        el('span', { class: 'verm', text: [...(s.vermerke || []), anders ? (alt ? 'vorher ' + alt : 'neu') : ''].filter(Boolean).join(', ') })));
+        el('span', { class: 'verm', text: [...(s.vermerke || []), s.qttr == null ? (s.einstufung != null ? 'ohne Q-TTR, Einstufung Verband' : 'ohne Q-TTR, Einstufung offen') : '', anders ? (alt ? 'vorher ' + alt : 'neu') : ''].filter(Boolean).join(', ') })));
     });
     wurzel.append(box);
   });

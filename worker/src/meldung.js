@@ -1,8 +1,25 @@
 // Logik für die Mannschaftsmeldung: Umstellen per Positionsangabe und Prüfung der Q-TTR-Reihenfolge.
-// Datenmodell: { mannschaften: [{ name, gruppe, spieler: [{ name, qttr }] }] }
+// Datenmodell: { mannschaften: [{ name, gruppe, spieler: [{ name, qttr, einstufung? }] }] }
+// einstufung: vom Verband vergebener Wert für Spieler ohne Q-TTR (z. B. Neuzugang); die App schätzt nie selbst.
 // Position „2.3“ = 2. Mannschaft (in Reihenfolge der Liste), 3. Spieler.
 
-export const TOLERANZ = { innerhalb: 30, uebergreifend: 50 };
+// DTTB-WO H 2.3 (Erwachsene): Reihenfolge innerhalb einer Mannschaft frei, solange sich die Q-TTR
+// um nicht mehr als 35 Punkte unterscheiden; mannschaftsübergreifend 50 Punkte.
+export const TOLERANZ = { innerhalb: 35, uebergreifend: 50 };
+
+// Maßgeblicher Wert für die Reihenfolge: Q-TTR, sonst die Einstufung durch den Verband, sonst null.
+export function spielstaerke(s) {
+  if (typeof s.qttr === 'number') return { wert: s.qttr, einstufung: false };
+  if (typeof s.einstufung === 'number') return { wert: s.einstufung, einstufung: true };
+  return null;
+}
+
+// Spieler, für die weder Q-TTR noch Einstufung vorliegt (werden bei der Prüfung übersprungen).
+export function ohneWert(meldung) {
+  const out = [];
+  meldung.mannschaften.forEach((t, i) => t.spieler.forEach((s, p) => { if (!spielstaerke(s)) out.push({ pos: `${i + 1}.${p + 1}`, name: s.name }); }));
+  return out;
+}
 
 export function lesePosition(text) {
   const m = /^\s*(\d{1,2})\s*[.,]\s*(\d{1,2})\s*$/.exec(String(text));
@@ -34,25 +51,28 @@ export function verschiebe(meldung, von, nach) {
 
 // Liefert alle Verstöße: ein weiter hinten gemeldeter Spieler darf höchstens um die Toleranz
 // mehr Q-TTR haben als ein weiter vorne gemeldeter (innerhalb der Mannschaft bzw. gegenüber
-// allen Spielern höherer Mannschaften derselben Gruppe). Spieler ohne Q-TTR werden übersprungen.
+// allen Spielern höherer Mannschaften derselben Gruppe). Ohne Q-TTR zählt die Einstufung durch den
+// Verband; Spieler ganz ohne Wert werden übersprungen (siehe ohneWert).
 export function pruefe(meldung, toleranz = TOLERANZ) {
   const verstoesse = [];
   const ms = meldung.mannschaften;
   for (let i = 0; i < ms.length; i++) {
     ms[i].spieler.forEach((hinten, p) => {
-      if (typeof hinten.qttr !== 'number') return;
+      const h = spielstaerke(hinten);
+      if (!h) return;
       for (let j = 0; j <= i; j++) {
         if ((ms[j].gruppe || '') !== (ms[i].gruppe || '')) continue;
         const grenze = j === i ? toleranz.innerhalb : toleranz.uebergreifend;
         const bis = j === i ? p : ms[j].spieler.length;
         for (let q = 0; q < bis; q++) {
           const vorne = ms[j].spieler[q];
-          if (typeof vorne.qttr !== 'number') continue;
-          const diff = hinten.qttr - vorne.qttr;
+          const v = spielstaerke(vorne);
+          if (!v) continue;
+          const diff = h.wert - v.wert;
           if (diff > grenze) {
             verstoesse.push({
               hinten: `${i + 1}.${p + 1}`, vorne: `${j + 1}.${q + 1}`,
-              text: `${hinten.name} (${i + 1}.${p + 1}, ${hinten.qttr}) hat ${diff} Punkte mehr als ${vorne.name} (${j + 1}.${q + 1}, ${vorne.qttr}), erlaubt sind ${grenze}`,
+              text: `${hinten.name} (${i + 1}.${p + 1}, ${h.wert}${h.einstufung ? ' Einstufung' : ''}) hat ${diff} Punkte mehr als ${vorne.name} (${j + 1}.${q + 1}, ${v.wert}${v.einstufung ? ' Einstufung' : ''}), erlaubt sind ${grenze}`,
             });
           }
         }
