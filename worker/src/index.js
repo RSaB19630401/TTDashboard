@@ -5,6 +5,7 @@ import { ICON_PNG } from './icon.js';
 import { abrufen, SEITEN_KEY, SEITEN_TTL } from './abruf.js';
 import { ics, mannschaftsName } from './spiele.js';
 import { pruefeTurnierEintrag, MAX_EINTRAEGE } from './turniere.js';
+import { pruefeErfolg, MAX_ERFOLGE } from './erfolge.js';
 import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
 
 // KV-Schema (Namespace TT):
@@ -27,6 +28,8 @@ import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
 //   plan:<runde>  -> Meldungsentwurf des Admins: {gruppen:[{klasse, mannschaften:[{name, spieler}]}], geaendert, von}
 //   turniere      -> manuell erfasste Turnierplatzierungen: [{id, turnier, datum, ort, art, wettbewerb, klasse, spieler, partner, platz, von, angelegt, geaendert?}]
 //                    alle Freigeschalteten tragen ein und ändern eigene Einträge, Admins alles (Ralf 2026-12-09)
+//   erfolge       -> besondere Saisonergebnisse (Reiter Erfolge): [{id, saison, datum|'', art, wer, wettbewerb, ergebnis, notiz, turnierId?, von, angelegt, geaendert?}]
+//                    lesen alle, pflegen nur Admins; turnierId = aus „Turniere“ übernommen (Ralf 2026-12-22)
 //   videos        -> Lehrvideos (Reiter Training): [{id, titel, beschreibung, kategorie, url, faehigkeiten, quelle?, von?, angelegt?, geaendert?}]
 //                    fehlt der Schlüssel, gilt START_VIDEOS (einmalige Kopie aus TT-Training); lesen alle, pflegen nur Admins (Ralf 2026-12-09)
 //   plan:<runde>:veroeffentlicht -> vom Admin veröffentlichter Stand des Entwurfs (für alle Mitglieder sichtbar)
@@ -341,6 +344,44 @@ export async function handle(request, env, deps = {}) {
     await env.TT.put('turniere', JSON.stringify(liste));
     await env.TT.put(`audit:${new Date().toISOString()}:${email}`, JSON.stringify({ turnier: { vorher: alt, nachher: request.method === 'PUT' ? liste[i] : null } }), { expirationTtl: AUDIT_TTL });
     return reply(200, request.method === 'PUT' ? fuerAnzeige(liste[i]) : { ok: true });
+  }
+
+  // Erfolge: lesen alle, anlegen/ändern/löschen nur Admins.
+  const erfolgPfad = url.pathname.match(/^\/api\/erfolge(?:\/([a-f0-9-]{36}))?$/);
+  if (erfolgPfad) {
+    const id = erfolgPfad[1];
+    const liste = (await env.TT.get('erfolge', 'json')) || [];
+    // Wer etwas eingetragen hat (E-Mail), sehen nur Admins.
+    if (request.method === 'GET' && !id) return reply(200, { eintraege: isAdmin ? liste : liste.map(({ von, geaendertVon, ...e }) => e), istAdmin: isAdmin });
+    if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+    if (!gleicheHerkunft() || (request.method !== 'DELETE' && !(request.headers.get('content-type') || '').startsWith('application/json'))) {
+      return reply(403, { error: 'ungültige Herkunft' });
+    }
+    let alt = null, neu = null;
+    if (request.method === 'POST' && !id) {
+      if (liste.length >= MAX_ERFOLGE) return reply(409, { error: 'Zu viele Einträge' });
+      let body, e;
+      try { body = await request.json(); e = pruefeErfolg(body); } catch (err) { return reply(400, { error: err.message }); }
+      const turnierId = /^[a-f0-9-]{36}$/.test(body.turnierId || '') ? body.turnierId : null;
+      if (turnierId && liste.some((x) => x.turnierId === turnierId)) return reply(409, { error: 'Dieses Turnierergebnis ist schon übernommen' });
+      neu = { id: crypto.randomUUID(), ...e, ...(turnierId ? { turnierId } : {}), von: email, angelegt: new Date().toISOString() };
+      liste.push(neu);
+    } else {
+      if (!id) return reply(405, { error: 'nicht erlaubt' });
+      const i = liste.findIndex((e) => e.id === id);
+      if (i < 0) return reply(404, { error: 'Eintrag nicht gefunden' });
+      alt = liste[i];
+      if (request.method === 'PUT') {
+        let e;
+        try { e = pruefeErfolg(await request.json()); } catch (err) { return reply(400, { error: err.message }); }
+        neu = liste[i] = { ...alt, ...e, geaendert: new Date().toISOString(), geaendertVon: email };
+      } else if (request.method === 'DELETE') {
+        liste.splice(i, 1);
+      } else return reply(405, { error: 'nicht erlaubt' });
+    }
+    await env.TT.put('erfolge', JSON.stringify(liste));
+    await env.TT.put(`audit:${new Date().toISOString()}:${email}`, JSON.stringify({ erfolg: { vorher: alt, nachher: neu } }), { expirationTtl: AUDIT_TTL });
+    return reply(200, neu || { ok: true });
   }
 
   // Lehrvideos: lesen alle, anlegen/ändern/löschen nur Admins.
