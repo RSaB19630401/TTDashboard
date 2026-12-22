@@ -106,3 +106,18 @@ test('Gespeicherte Seiten werden ohne click-TT-Abruf genutzt', async () => {
   assert.equal(r.spiele, 4);
   assert.ok(!urls.some((u) => u.includes('click-tt')));
 });
+
+test('Abruf merkt Herbstmeister vor, sobald die Vorrunde in der Tabelle beendet ist', async () => {
+  const env = { TT: memoryKV() };
+  const basis = fakeFetch().holen;
+  const holen = async (url, opt) => {
+    const r = await basis(url, opt);
+    if (!/groupPage/.test(String(url))) return r;
+    // 3 Mannschaften: Vorrunde = 2 Begegnungen. In der Vorlage hat jede Mannschaft 8.
+    const html = (await r.text()).replaceAll('<td align="center">8</td>', '<td align="center">2</td>');
+    return new Response(html, { status: 200 });
+  };
+  await abrufen(env, { holen, pause: 0, jetzt: new Date('2026-12-22T05:00:00Z') });
+  const v = Object.values(JSON.parse(env.TT.m.get('vorschlaege')));
+  assert.ok(v.some((x) => x.wer === 'Erwachsene I' && x.saison === '2026/27' && x.wettbewerb === 'Erwachsene Kreisliga Staffel 2'), JSON.stringify(v));
+});
