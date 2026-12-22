@@ -3,6 +3,7 @@ import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, spielstaerke, ohneWert, pruefe } from './meldung.js';
 import { mannschaftsName, istPokal, ligaAnzeige, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
 import { PLAETZE, turniereGruppieren, berichtText } from './turniere.js';
+import { ERFOLG_ARTEN, ERGEBNIS_PFLICHT, saisonVon, erfolgeGruppieren, erfolgeText, erfolgAusTurnier } from './erfolge.js';
 import { KATEGORIEN, FAEHIGKEITEN, youtubeInfo, videosSortieren } from './videos.js';
 
 // Meldungslogik wird unverändert in die Seite übernommen (eine Quelle für Server-Tests und Browser).
@@ -25,6 +26,12 @@ ${einsatzMatrix.toString()}
 const PLAETZE = ${JSON.stringify(PLAETZE)};
 ${turniereGruppieren.toString()}
 ${berichtText.toString()}
+const ERFOLG_ARTEN = ${JSON.stringify(ERFOLG_ARTEN)};
+const ERGEBNIS_PFLICHT = ${JSON.stringify(ERGEBNIS_PFLICHT)};
+${saisonVon.toString()}
+${erfolgeGruppieren.toString()}
+${erfolgeText.toString()}
+${erfolgAusTurnier.toString()}
 const KATEGORIEN = ${JSON.stringify(KATEGORIEN)};
 const FAEHIGKEITEN = ${JSON.stringify(FAEHIGKEITEN)};
 ${youtubeInfo.toString()}
@@ -104,12 +111,14 @@ button.umrand{background:#fff;color:var(--blau);border:2px solid var(--blau)}but
 .filter input[type=search]{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:5px;flex:1 1 160px;min-width:0}.video{padding:14px 16px}.video h3{margin:0}.vkopf{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.spieler-rahmen{position:relative;width:100%;aspect-ratio:16/9;margin-top:10px;border-radius:12px;overflow:hidden;background:#000}.spieler-rahmen iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .schlagworte{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.schlagwort{font:600 12px "Open Sans",system-ui,sans-serif;padding:2px 8px;border-radius:10px;background:#e8ecf8;color:var(--blau)}.vknoepfe{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.vknoepfe a{font-size:14px}
 .formular textarea{font:inherit;font-size:15px;padding:7px;width:100%;margin-top:3px;border:1px solid var(--line);border-radius:5px;min-height:60px}.wahl{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.wahl button{font-size:13px;padding:4px 10px;border-radius:14px;border:1px solid var(--blau);background:#fff;color:var(--blau)}.wahl button[aria-pressed=true]{background:var(--blau);color:#fff}
+.erfolg{display:grid;grid-template-columns:1fr auto;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);align-items:start}.erfolg:last-child{border-bottom:0}.erfolg .kopfz{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}.erfolg p{margin:4px 0 0;font-size:14px}
+button.stern{border:0;background:none;color:var(--blau);font:500 13px "Open Sans",system-ui,sans-serif;text-decoration:underline;cursor:pointer;padding:4px 0}.rechts{display:flex;align-items:center;gap:4px}
 @media print{header nav,header select,nav.klassen,.werkzeug,button{display:none!important}body{background:#fff;color:#000}.team{break-inside:avoid;background:#fff;border:1px solid #ccc}}
 </style></head><body>
 <header><div class="kopfinhalt"><div class="marke">${LOGO}<div><h1>Tischtennis · TV Brühl 1912</h1><div class="meta" id="wer">Lade …</div></div><button id="aktualisieren" type="button" title="Aus click-TT aktualisieren" aria-label="Aus click-TT aktualisieren" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button></div>
 <div id="abrufstatus" class="meta" hidden></div>
 <div id="ttrhinweis" class="banner" role="status" hidden></div>
-<nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">TTR</button><button data-tab="training" aria-pressed="false">Training</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
+<nav id="tabs"><button data-tab="spiele" aria-pressed="true">Spiele</button><button data-tab="tabellen" aria-pressed="false">Tabellen</button><button data-tab="bilanzen" aria-pressed="false">Bilanzen</button><button data-tab="liste" aria-pressed="false">Spielcodes</button><button data-tab="qttr" aria-pressed="false">TTR</button><button data-tab="erfolge" aria-pressed="false">Erfolge</button><button data-tab="training" aria-pressed="false">Training</button><button data-tab="meldung" aria-pressed="false" hidden>Meldung</button><button data-tab="stammdaten" aria-pressed="false" hidden>Stammdaten</button></nav>
 <select id="team" aria-label="Mannschaft" hidden></select></div></header>
 <main id="spiele"></main>
 <main id="tabellen" hidden></main>
@@ -118,6 +127,7 @@ button.umrand{background:#fff;color:var(--blau);border:2px solid var(--blau)}but
 <main id="stammdaten" hidden></main>
 <main id="qttr" hidden></main>
 <main id="meldung" hidden></main>
+<main id="erfolge" hidden></main>
 <main id="training" hidden></main>
 <footer>TV Brühl 1912 e.V. · Abteilung Tischtennis · nur für den internen Gebrauch</footer>
 <script>
@@ -226,7 +236,7 @@ function zeigeStamm() {
   };
   wurzel.append(speichern, hinweis);
 }
-const BEREICHE = ['spiele', 'tabellen', 'bilanzen', 'liste', 'stammdaten', 'qttr', 'meldung', 'training'];
+const BEREICHE = ['spiele', 'tabellen', 'bilanzen', 'liste', 'stammdaten', 'qttr', 'meldung', 'erfolge', 'training'];
 const geladen = {};
 async function tab(name) {
   for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed', b.dataset.tab === name);
@@ -237,6 +247,7 @@ async function tab(name) {
   if (name === 'bilanzen' && !geladen.qttr) { geladen.qttr = await fetch('/api/qttr').then(r => r.json()); zeigeBilanzen(); }
   if (name === 'qttr') { if (!geladen.qttr) geladen.qttr = await fetch('/api/qttr').then(r => r.json()); await ladeSpiele(); zeigeQttr(); }
   if (name === 'meldung' && !geladen.meldung) { await ladeMeldung('vorrunde'); }
+  if (name === 'erfolge') zeigeErfolge();
   if (name === 'training') zeigeTraining();
 }
 const el = (tag, attrs = {}, ...kinder) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v); } e.append(...kinder); return e; };
@@ -747,7 +758,7 @@ function turnierNamen() {
   return [...new Set(namen.map(kurz))].sort((a, b) => a.localeCompare(b));
 }
 async function zeigeTurniere(wurzel, umsch) {
-  if (!T.daten) { wurzel.append(el('div', { class: 'filter' }, umsch), el('p', { class: 'meta', text: 'Lade Turniere …' })); await ladeTurniere(); return zeigeBilanzen(); }
+  if (!T.daten) { wurzel.append(el('div', { class: 'filter' }, umsch), el('p', { class: 'meta', text: 'Lade Turniere …' })); await ladeTurniere(); if (T.daten.istAdmin) await ladeErfolge(); return zeigeBilanzen(); }
   const zr = el('select', { 'aria-label': 'Zeitraum' }, new Option('Letzte 30 Tage', '30'), new Option('Letzte 3 Monate', '91'), new Option('Letzte 12 Monate', '365'), new Option('Alle', ''));
   zr.value = T.zeitraum; zr.onchange = () => { T.zeitraum = zr.value; zeigeBilanzen(); };
   const ar = el('select', { 'aria-label': 'Art' }, new Option('Intern + extern', ''), new Option('Nur intern', 'intern'), new Option('Nur extern', 'extern'));
@@ -773,9 +784,15 @@ async function zeigeTurniere(wurzel, umsch) {
       const m = { '1.': ' m1', '2.': ' m2', '3.': ' m3' }[e.platz] || '';
       const stift = e.darf ? el('button', { class: 'stift', title: 'Ändern', 'aria-label': 'Eintrag ändern', text: '✎' }) : el('span');
       if (e.darf) stift.onclick = () => { T.bearbeiten = { ...e }; T.meldung = ''; zeigeBilanzen(); };
+      const rechts = el('div', { class: 'rechts' });
+      if (T.daten.istAdmin) {
+        if (E.daten.eintraege.some(x => x.turnierId === e.id)) rechts.append(el('span', { class: 'klasse', text: '★ Erfolg' }));
+        else { const st = el('button', { class: 'stern', title: 'Unter „Erfolge“ aufnehmen', text: 'zu Erfolgen' }); st.onclick = () => { E.bearbeiten = { neu: true, ausTurnier: true, ...erfolgAusTurnier(e) }; E.meldung = ''; tab('erfolge'); }; rechts.append(st); }
+      }
+      rechts.append(stift);
       karte.append(el('div', { class: 'platz' }, el('div', { class: 'medaille' + m, text: e.platz.length > 6 ? e.platz.slice(0, 5) + '…' : e.platz, title: e.platz }),
         el('div', {}, el('span', { class: 'spieler', text: e.wettbewerb === 'doppel' ? e.spieler + ' / ' + e.partner : e.spieler }),
-          el('div', { class: 'klasse', text: e.klasse + ' · ' + (e.wettbewerb === 'doppel' ? 'Doppel' : 'Einzel') + (T.daten.istAdmin && e.von ? ' · ' + e.von : '') })), stift));
+          el('div', { class: 'klasse', text: e.klasse + ' · ' + (e.wettbewerb === 'doppel' ? 'Doppel' : 'Einzel') + (T.daten.istAdmin && e.von ? ' · ' + e.von : '') })), rechts));
     }
     wurzel.append(karte);
   }
@@ -838,6 +855,99 @@ function turnierFormular(wurzel) {
     feld('Platzierung', platzWahl), platzFrei, hinweis,
     el('div', { class: 'werkzeug' }, speichern, weiteres, abbrechen, loeschen)));
   if (b.neu && !turnier.value) turnier.focus();
+}
+
+// ---- Erfolge: besondere Saisonergebnisse (Pflege nur durch Admins, sichtbar für alle) ----
+const E = { daten: null, saison: '', art: '', bearbeiten: null, meldung: '' };
+async function ladeErfolge() { E.daten = await fetch('/api/erfolge').then(r => r.json()); }
+async function zeigeErfolge() {
+  const wurzel = document.getElementById('erfolge'); wurzel.replaceChildren();
+  if (!E.daten) { wurzel.append(el('p', { class: 'meta', text: 'Lade Erfolge …' })); await ladeErfolge(); return zeigeErfolge(); }
+  if (E.bearbeiten) return erfolgFormular(wurzel);
+  const alle = E.daten.eintraege;
+  const saisons = [...new Set(alle.map(e => e.saison))].sort().reverse();
+  const arten = ERFOLG_ARTEN.filter(a => alle.some(e => e.art === a));
+  // Nach dem Löschen des letzten passenden Eintrags bliebe sonst ein Filter ohne Auswahlpunkt stehen.
+  if (!saisons.includes(E.saison)) E.saison = '';
+  if (!arten.includes(E.art)) E.art = '';
+  const sa = el('select', { 'aria-label': 'Saison' }, new Option('Alle Saisons', ''), ...saisons.map(s => new Option('Saison ' + s, s)));
+  sa.value = E.saison; sa.onchange = () => { E.saison = sa.value; zeigeErfolge(); };
+  const ar = el('select', { 'aria-label': 'Art' }, new Option('Alle Arten', ''), ...arten.map(a => new Option(a, a)));
+  ar.value = E.art; ar.onchange = () => { E.art = ar.value; zeigeErfolge(); };
+  const gruppen = erfolgeGruppieren(alle.filter(e => (!E.saison || e.saison === E.saison) && (!E.art || e.art === E.art)), ERFOLG_ARTEN);
+  const kop = el('button', { class: 'klein umrand', text: 'Text für Bericht kopieren' });
+  kop.onclick = () => kopieren(erfolgeText(gruppen), kop);
+  if (alle.length) wurzel.append(el('div', { class: 'filter' }, sa, ar));
+  const leiste = el('div', { class: 'werkzeug' });
+  if (E.daten.istAdmin) {
+    const neu = el('button', { class: 'haupt', style: 'margin:0', text: '+ Erfolg eintragen' });
+    neu.onclick = () => { E.bearbeiten = { neu: true, saison: saisonVon(new Date().toISOString()), art: 'Meisterschaft' }; E.meldung = ''; zeigeErfolge(); };
+    const aus = el('button', { class: 'klein umrand', text: 'Aus Turnieren übernehmen' });
+    aus.onclick = () => { S.bilanzAnsicht = 'turniere'; tab('bilanzen'); };
+    leiste.append(neu, aus);
+  }
+  if (alle.length) leiste.append(kop);
+  wurzel.append(leiste);
+  if (E.meldung) wurzel.append(el('p', { class: 'ok', text: E.meldung }));
+  if (!alle.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Erfolge eingetragen.' })); return; }
+  if (!gruppen.length) { wurzel.append(el('p', { class: 'meta', text: 'Keine Erfolge zu dieser Auswahl.' })); return; }
+  for (const g of gruppen) {
+    const karte = el('section', { class: 'team' }, el('h3', { text: 'Saison ' + g.saison }));
+    for (const e of g.eintraege) {
+      const inhalt = el('div', {}, el('div', { class: 'kopfz' }, el('span', { class: 'spieler', text: e.wer }), el('span', { class: 'schlagwort', text: e.art })));
+      const zeile = [e.wettbewerb, e.ergebnis, e.datum ? tagText(e.datum).replace(' ', '\u00a0') : ''].filter(Boolean).join(' · ');
+      if (zeile) inhalt.append(el('div', { class: 'klasse', text: zeile }));
+      if (e.notiz) inhalt.append(el('p', { text: e.notiz }));
+      const z = el('div', { class: 'erfolg' }, inhalt);
+      if (E.daten.istAdmin) { const s = el('button', { class: 'stift', title: 'Ändern', 'aria-label': 'Erfolg ändern', text: '✎' }); s.onclick = () => { E.bearbeiten = { ...e }; E.meldung = ''; zeigeErfolge(); }; z.append(s); }
+      karte.append(z);
+    }
+    wurzel.append(karte);
+  }
+}
+function erfolgFormular(wurzel) {
+  const b = E.bearbeiten;
+  const feld = (label, inhalt) => el('label', { class: 'feld' }, document.createTextNode(label), inhalt);
+  const eingabe = (name, attrs = {}) => { const i = el('input', { name, autocomplete: 'off', ...attrs }); i.value = b[name] || ''; return i; };
+  const liste = (id, werte) => el('datalist', { id }, ...[...new Set(werte)].map(w => el('option', { value: w })));
+  const art = el('select', { name: 'art' }, ...ERFOLG_ARTEN.map(a => new Option(a, a))); art.value = b.art;
+  const saison = eingabe('saison', { maxlength: '9', placeholder: 'z. B. 2026/27' });
+  const datum = eingabe('datum', { type: 'date' });
+  datum.onchange = () => { if (datum.value) saison.value = saisonVon(datum.value); };
+  const wer = eingabe('wer', { maxlength: '170', list: 'er-wer', placeholder: 'aus der Liste oder frei' });
+  const wettbewerb = eingabe('wettbewerb', { maxlength: '200', placeholder: 'z. B. Kreisliga A oder Bezirksrangliste Jungen 15' });
+  const ergebnis = eingabe('ergebnis', { maxlength: '80', list: 'er-ergebnis' });
+  const ergebnisText = document.createTextNode('');
+  const pflicht = () => { ergebnisText.data = ERGEBNIS_PFLICHT.includes(art.value) ? 'Ergebnis' : 'Ergebnis (optional)'; ergebnis.placeholder = art.value === 'Rangliste' ? 'z. B. Platz 3 oder Teilnahme' : art.value === 'Pokal' ? 'z. B. Pokalsieger' : art.value === 'Relegation' ? 'z. B. Relegation gewonnen' : 'z. B. Platz 1, ungeschlagen'; };
+  art.onchange = pflicht; pflicht();
+  const notiz = el('textarea', { name: 'notiz', maxlength: '500', placeholder: 'Hintergrund für den Pressewart' }); notiz.value = b.notiz || '';
+  const hinweis = el('p', { class: 'meta' });
+  const speichern = el('button', { class: 'haupt', text: 'Speichern' });
+  const abbrechen = el('button', { class: 'klein umrand', text: 'Abbrechen' });
+  const loeschen = el('button', { class: 'klein loeschen', text: 'Löschen' }); loeschen.hidden = !!b.neu;
+  const ausfuehren = async (methode, body, meldung) => {
+    speichern.disabled = loeschen.disabled = true; hinweis.className = 'meta'; hinweis.textContent = 'Speichere …';
+    try {
+      const r = await fetch('/api/erfolge' + (b.neu ? '' : '/' + b.id), { method: methode, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
+      await ladeErfolge(); E.bearbeiten = null; E.meldung = meldung; if (body) { E.saison = ''; E.art = ''; } zeigeErfolge();
+    } catch (e) { speichern.disabled = loeschen.disabled = false; hinweis.className = 'fehler'; hinweis.textContent = e.message; }
+  };
+  speichern.onclick = () => ausfuehren(b.neu ? 'POST' : 'PUT', { saison: saison.value, datum: datum.value, art: art.value, wer: wer.value, wettbewerb: wettbewerb.value, ergebnis: ergebnis.value, notiz: notiz.value, turnierId: b.turnierId }, 'Gespeichert.');
+  abbrechen.onclick = () => { E.bearbeiten = null; if (b.ausTurnier) tab('bilanzen'); else zeigeErfolge(); };
+  loeschen.onclick = () => {
+    if (loeschen.dataset.sicher !== '1') { loeschen.dataset.sicher = '1'; loeschen.textContent = 'Wirklich löschen?'; return; }
+    ausfuehren('DELETE', null, 'Eintrag gelöscht.');
+  };
+  wurzel.append(el('section', { class: 'team formular' }, el('h3', { text: b.neu ? 'Erfolg eintragen' : 'Erfolg ändern' }),
+    ...(b.ausTurnier ? [el('p', { class: 'meta', text: 'Aus „Turniere“ übernommen. Bitte kurz prüfen und speichern.' })] : []),
+    liste('er-wer', [...Object.keys(daten).sort().map(teamLabel), ...turnierNamen()]),
+    liste('er-ergebnis', ['Platz 1', 'Platz 2', 'Platz 3', 'Teilnahme', 'Pokalsieger', 'Pokalfinale', 'Relegation gewonnen', 'Relegation verloren']),
+    feld('Art', art), feld('Mannschaft oder Spieler', wer), feld('Wettbewerb / Klasse (optional)', wettbewerb),
+    el('label', { class: 'feld' }, ergebnisText, ergebnis),
+    el('div', { class: 'zwei' }, feld('Saison', saison), feld('Datum (optional)', datum)),
+    feld('Notiz (optional)', notiz), hinweis,
+    el('div', { class: 'werkzeug' }, speichern, abbrechen, loeschen)));
 }
 
 // Einsatzübersicht: Spiele in Zeilen, Spieler in Spalten (Namen gedreht), Zelle = Spielverhältnis des Spieltags
