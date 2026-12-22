@@ -26,7 +26,8 @@ Die Sitzung bleibt im Ordner `profil/` (nie ins Repo) und wird wiederverwendet, 
 
 ## Automatischer Abruf
 `npm run sync -- --nur-pruefen`: meldet sich bei click-TT an, öffnet Downloads → aktuelle Saison und liest
-„Spielcodes (pdf)“ und „Spiel-PINs (pdf)“ aller Mannschaften (nur im Arbeitsspeicher). Ohne `--nur-pruefen`
+„Spielcodes (pdf)“ und „Spiel-PINs (pdf)“ aller Mannschaften (nur im Arbeitsspeicher), danach dasselbe für
+Downloads → „Pokal …“. Ohne `--nur-pruefen`
 wird anschließend verschlüsselt zum PIN-Dienst hochgeladen. `--sichtbar` zeigt den Browser.
 
 ## Spielplan, Tabellen, Spielberichte

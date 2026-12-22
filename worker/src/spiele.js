@@ -17,6 +17,14 @@ export function mannschaftsName(liga, team) {
   const nr = (String(team || '').match(/\s([IVX]+)$/) || [])[1];
   return nr && nr !== 'I' ? klasse + ' ' + nr : klasse;
 }
+// Pokalspiel? click-TT kürzt im Vereinsspielplan ab ("Ju 15 Pok"); hochgeladene Spielcodes tragen wettbewerb: 'Pokal'.
+export function istPokal(s) {
+  return s.wettbewerb === 'Pokal' || /pokal|\bpok\b/i.test((s.liga || '') + ' ' + (s.championship || ''));
+}
+// Liganame für Kalendereinträge: "Ju 15 Pok" -> "Pokal Jugend 15", Punktspiele unverändert.
+export function ligaAnzeige(s) {
+  return istPokal(s) ? 'Pokal ' + mannschaftsName(s.liga, '') : s.liga || '';
+}
 // Feste Reihenfolge: Erwachsene I–IV, Jugend 19, Jugend 15, Jugend 15 II … (Ralf 2026-12-06)
 export function mannschaftsRang(name) {
   const r = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10 };
@@ -295,7 +303,7 @@ export function ics(spiele, lokale = {}, jetzt = new Date()) {
       `UID:${s.meeting || `${s.datum}-${s.heim}-${s.gast}`.replace(/[^\w-]/g, '')}@ttdashboard`,
       `DTSTAMP:${stempel}`, `DTSTART;TZID=Europe/Berlin:${start}`, `DTEND;TZID=Europe/Berlin:${ende}`,
       fold(`SUMMARY:${icsText(`${s.heim} – ${s.gast}${s.ergebnis ? ' ' + s.ergebnis : ''}`)}`),
-      fold(`DESCRIPTION:${icsText([s.liga, s.verlegt ? 'verlegt' + (s.ursprung ? ', ursprünglich ' + s.ursprung : '') : ''].filter(Boolean).join('\n'))}`));
+      fold(`DESCRIPTION:${icsText([ligaAnzeige(s), s.verlegt ? 'verlegt' + (s.ursprung ? ', ursprünglich ' + s.ursprung : '') : ''].filter(Boolean).join('\n'))}`));
     if (lokal) z.push(fold(`LOCATION:${icsText([lokal.name, lokal.adresse].filter(Boolean).join(', '))}`));
     z.push('END:VEVENT');
   }

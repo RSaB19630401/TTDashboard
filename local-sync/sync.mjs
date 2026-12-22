@@ -9,7 +9,8 @@ import { chromium } from 'playwright';
 import { laden, ladenOptional } from './lib/zugang.mjs';
 import { anmelden } from './lib/login.mjs';
 import { aktuelleSaison } from './lib/saison.mjs';
-import { pdfZuZeilen, zeilenAuswerten, zusammenfuehren } from './lib/pdf.mjs';
+import { pdfZuZeilen, zusammenfuehren } from './lib/pdf.mjs';
+import { spieldokumenteLesen, pokalLesen } from './lib/spieldokumente.mjs';
 import { hochladen } from './lib/upload.mjs';
 import { clickttSeitenAbgleichen } from './lib/clicktt-seiten.mjs';
 import { qttrListeAuswerten } from './lib/qttr.mjs';
@@ -64,7 +65,7 @@ try {
     console.log(`Q-TTR-Liste: ${q.spieler.length} Spieler, Stichtage ${q.stichtage.join(', ')}`);
     for (const z of q.unerkannt) console.log(`    nicht erkannt (Q-TTR): ${z.slice(0, 60)}`);
   } else console.log('Hinweis: Link „Q-TTR-Liste (pdf)“ nicht gefunden.');
-  // Exakter Linktext, damit nicht "Pokal 2026/27" getroffen wird.
+  // Exakter Linktext, damit nicht "Pokal 2026/27" getroffen wird (Pokal folgt weiter unten).
   await page.getByRole('link', { name: saison, exact: true }).first().click();
   await page.waitForLoadState('domcontentloaded');
   console.log(`Downloads ${saison} geöffnet.`);
@@ -81,27 +82,10 @@ try {
     } catch (e) { console.log(`Meldung ${runde} nicht gelesen: ${e.message}`); }
   }
 
-  const links = page.getByRole('link', { name: /Spielcodes \(pdf\)|Spiel-PINs \(pdf\)/ });
-  const anzahl = await links.count();
-  if (!anzahl) throw new Error(`Keine Spielcode-/PIN-Links für ${saison} gefunden.`);
-
-  const dokumente = [];
-  for (let i = 0; i < anzahl; i++) {
-    const link = links.nth(i);
-    const href = new URL(await link.getAttribute('href'), page.url()).toString();
-    let daten = await context.request.get(href).then((r) => r.body()).catch(() => Buffer.alloc(0));
-    if (daten.subarray(0, 4).toString() !== '%PDF') {
-      // Fallback: Link klicken und Download abfangen.
-      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), link.click()]);
-      const stream = await dl.createReadStream();
-      const teile = []; for await (const t of stream) teile.push(t);
-      daten = Buffer.concat(teile);
-    }
-    const d = zeilenAuswerten(await pdfZuZeilen(daten));
-    console.log(`  ${d.mannschaft}: ${d.spiele.length} ${d.art === 'pin' ? 'PINs' : 'Spielcodes'}`);
-    for (const z of d.unerkannt) console.log(`    nicht erkannt: ${z}`);
-    dokumente.push(d);
-  }
+  const dokumente = await spieldokumenteLesen(page, context);
+  if (!dokumente.length) throw new Error(`Keine Spielcode-/PIN-Links für ${saison} gefunden.`);
+  // Pokal steht unter „Downloads“ als eigener Eintrag („Pokal 2026/27“). Ein Fehler dort stoppt den Rest nicht.
+  try { dokumente.push(...await pokalLesen(page, context, saison)); } catch (e) { console.log(`Pokal nicht gelesen: ${e.message}`); }
   const alle = zusammenfuehren(...dokumente);
   // Plausibilität: Jedes Spiel mit Code (Heimspiel) sollte auch eine PIN haben.
   for (const [m, spiele] of Object.entries(alle)) {
