@@ -3,6 +3,7 @@
 import { BASIS, VEREIN, parseVereinsspielplan, parseGruppe, parseBericht, parseSpiellokale } from './clicktt.js';
 import { RANGLISTE, parseRangliste } from './mytt.js';
 import { bilanzen, spielbericht, unsereSeite, mannschaftsName } from './spiele.js';
+import { vorschlaegeFortschreiben } from './erfolge.js';
 import { kiBerichte } from './ki.js';
 
 export const USER_AGENT = 'TTDashboard TV Bruehl 1912 (Vereinsdashboard, 1 Abruf pro Tag)';
@@ -118,6 +119,13 @@ export async function abrufen(env, { holen = fetch, pause = 1500, jetzt = new Da
     x.team = mannschaftsName(x.liga, unsereSeite(x) === 'gast' ? x.gast : x.heim);
   }
   for (const g of Object.values(gruppen)) g.team = mannschaftsName(g.liga, g.teams?.[0]);
+  // Herbstmeister/Meister für den Reiter „Erfolge“ vormerken, solange die Tabelle den Rundenstand zeigt.
+  // Nicht bei Nachhol-Läufen: deren Tabellen sind alt und gehören nach dem 1. Juli zur Vorsaison.
+  if (!nurNachholen) {
+    const vorher = (await env.TT.get('vorschlaege', 'json')) || {};
+    const vorschlaege = vorschlaegeFortschreiben(vorher, gruppen, spiele, saison);
+    if (JSON.stringify(vorschlaege) !== JSON.stringify(vorher)) await env.TT.put('vorschlaege', JSON.stringify(vorschlaege));
+  }
   // Erzählende Berichte von Claude (nach dem Setzen von liga/team, damit der Prompt die Anzeigenamen kennt).
   // Budget: höchstens 10 je Lauf und unter der Grenze von 50 Unteranfragen je Worker-Aufruf.
   const kiBudget = Math.min(kiMax, 48 - abrufe);

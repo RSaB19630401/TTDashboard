@@ -5,7 +5,7 @@ import { ICON_PNG } from './icon.js';
 import { abrufen, SEITEN_KEY, SEITEN_TTL } from './abruf.js';
 import { ics, mannschaftsName } from './spiele.js';
 import { pruefeTurnierEintrag, MAX_EINTRAEGE } from './turniere.js';
-import { pruefeErfolg, MAX_ERFOLGE } from './erfolge.js';
+import { pruefeErfolg, offeneVorschlaege, MAX_ERFOLGE } from './erfolge.js';
 import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
 
 // KV-Schema (Namespace TT):
@@ -28,8 +28,10 @@ import { pruefeVideo, START_VIDEOS, MAX_VIDEOS } from './videos.js';
 //   plan:<runde>  -> Meldungsentwurf des Admins: {gruppen:[{klasse, mannschaften:[{name, spieler}]}], geaendert, von}
 //   turniere      -> manuell erfasste Turnierplatzierungen: [{id, turnier, datum, ort, art, wettbewerb, klasse, spieler, partner, platz, von, angelegt, geaendert?}]
 //                    alle Freigeschalteten tragen ein und ändern eigene Einträge, Admins alles (Ralf 2026-12-09)
-//   erfolge       -> besondere Saisonergebnisse (Reiter Erfolge): [{id, saison, datum|'', art, wer, wettbewerb, ergebnis, notiz, turnierId?, von, angelegt, geaendert?}]
+//   erfolge       -> besondere Saisonergebnisse (Reiter Erfolge): [{id, saison, datum|'', art, wer, wettbewerb, ergebnis, notiz, turnierId?, vorschlagId?, von, angelegt, geaendert?}]
 //                    lesen alle, pflegen nur Admins; turnierId = aus „Turniere“ übernommen (Ralf 2026-12-22)
+//   vorschlaege   -> Herbstmeister/Meister aus den Tabellen: {<id>: {id, saison, datum, art, wer, wettbewerb, ergebnis, notiz} | {id, verworfen, von}}
+//                    schreibt der Abruf; Admins bestätigen (wird Eintrag in erfolge) oder verwerfen
 //   videos        -> Lehrvideos (Reiter Training): [{id, titel, beschreibung, kategorie, url, faehigkeiten, quelle?, von?, angelegt?, geaendert?}]
 //                    fehlt der Schlüssel, gilt START_VIDEOS (einmalige Kopie aus TT-Training); lesen alle, pflegen nur Admins (Ralf 2026-12-09)
 //   plan:<runde>:veroeffentlicht -> vom Admin veröffentlichter Stand des Entwurfs (für alle Mitglieder sichtbar)
@@ -244,7 +246,8 @@ export async function handle(request, env, deps = {}) {
 
   if (url.pathname === '/api/me') {
     const d = await ladeSpieler();
-    return reply(200, { email, role, teams, pinStand: await env.TT.get('pinstand'), ttrStatus: await env.TT.get('ttrstatus', 'json'), meine: meineMannschaften(email, stamm, laufendeMeldung(d?.meldungen)) });
+    const vorschlaege = isAdmin ? offeneVorschlaege(await env.TT.get('vorschlaege', 'json'), (await env.TT.get('erfolge', 'json')) || []).length : 0;
+    return reply(200, { email, role, teams, vorschlaege, pinStand: await env.TT.get('pinstand'), ttrStatus: await env.TT.get('ttrstatus', 'json'), meine: meineMannschaften(email, stamm, laufendeMeldung(d?.meldungen)) });
   }
 
   if (url.pathname === '/api/qttr' && request.method === 'GET') {
@@ -347,12 +350,26 @@ export async function handle(request, env, deps = {}) {
   }
 
   // Erfolge: lesen alle, anlegen/ändern/löschen nur Admins.
+  const vorschlagPfad = url.pathname.match(/^\/api\/erfolge\/vorschlag\/([A-Za-z0-9_-]{3,60})$/);
+  if (vorschlagPfad) {
+    if (!isAdmin) return reply(403, { error: 'nur für Admin' });
+    if (request.method !== 'DELETE') return reply(405, { error: 'nicht erlaubt' });
+    if (!gleicheHerkunft()) return reply(403, { error: 'ungültige Herkunft' });
+    const v = (await env.TT.get('vorschlaege', 'json')) || {};
+    const id = vorschlagPfad[1];
+    if (!Object.hasOwn(v, id)) return reply(404, { error: 'Vorschlag nicht gefunden' });
+    const alt = v[id];
+    v[id] = { id, verworfen: new Date().toISOString(), von: email };
+    await env.TT.put('vorschlaege', JSON.stringify(v));
+    await env.TT.put(`audit:${new Date().toISOString()}:${email}`, JSON.stringify({ vorschlag: { vorher: alt, nachher: v[id] } }), { expirationTtl: AUDIT_TTL });
+    return reply(200, { ok: true });
+  }
   const erfolgPfad = url.pathname.match(/^\/api\/erfolge(?:\/([a-f0-9-]{36}))?$/);
   if (erfolgPfad) {
     const id = erfolgPfad[1];
     const liste = (await env.TT.get('erfolge', 'json')) || [];
     // Wer etwas eingetragen hat (E-Mail), sehen nur Admins.
-    if (request.method === 'GET' && !id) return reply(200, { eintraege: isAdmin ? liste : liste.map(({ von, geaendertVon, ...e }) => e), istAdmin: isAdmin });
+    if (request.method === 'GET' && !id) return reply(200, { eintraege: isAdmin ? liste : liste.map(({ von, geaendertVon, ...e }) => e), istAdmin: isAdmin, ...(isAdmin ? { vorschlaege: offeneVorschlaege(await env.TT.get('vorschlaege', 'json'), liste) } : {}) });
     if (!isAdmin) return reply(403, { error: 'nur für Admin' });
     if (!gleicheHerkunft() || (request.method !== 'DELETE' && !(request.headers.get('content-type') || '').startsWith('application/json'))) {
       return reply(403, { error: 'ungültige Herkunft' });
@@ -364,7 +381,9 @@ export async function handle(request, env, deps = {}) {
       try { body = await request.json(); e = pruefeErfolg(body); } catch (err) { return reply(400, { error: err.message }); }
       const turnierId = /^[a-f0-9-]{36}$/.test(body.turnierId || '') ? body.turnierId : null;
       if (turnierId && liste.some((x) => x.turnierId === turnierId)) return reply(409, { error: 'Dieses Turnierergebnis ist schon übernommen' });
-      neu = { id: crypto.randomUUID(), ...e, ...(turnierId ? { turnierId } : {}), von: email, angelegt: new Date().toISOString() };
+      const vorschlagId = /^[A-Za-z0-9_-]{3,60}$/.test(body.vorschlagId || '') ? body.vorschlagId : null;
+      if (vorschlagId && liste.some((x) => x.vorschlagId === vorschlagId)) return reply(409, { error: 'Dieser Vorschlag ist schon bestätigt' });
+      neu = { id: crypto.randomUUID(), ...e, ...(turnierId ? { turnierId } : {}), ...(vorschlagId ? { vorschlagId } : {}), von: email, angelegt: new Date().toISOString() };
       liste.push(neu);
     } else {
       if (!id) return reply(405, { error: 'nicht erlaubt' });

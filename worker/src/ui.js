@@ -859,7 +859,31 @@ function turnierFormular(wurzel) {
 
 // ---- Erfolge: besondere Saisonergebnisse (Pflege nur durch Admins, sichtbar für alle) ----
 const E = { daten: null, saison: '', art: '', bearbeiten: null, meldung: '' };
-async function ladeErfolge() { E.daten = await fetch('/api/erfolge').then(r => r.json()); }
+async function ladeErfolge() { E.daten = await fetch('/api/erfolge').then(r => r.json()); zeigeVorschlagZahl((E.daten.vorschlaege || []).length); }
+// Zahl offener Vorschläge am Reiter (nur Admins bekommen welche)
+function zeigeVorschlagZahl(n) { document.querySelector('#tabs [data-tab=erfolge]').textContent = 'Erfolge' + (n ? ' (' + n + ')' : ''); }
+function vorschlagKarte(v) {
+  const hinweis = el('p', { class: 'fehler' }); hinweis.hidden = true;
+  const ok = el('button', { class: 'klein', text: 'Bestätigen' });
+  const aendern = el('button', { class: 'klein umrand', text: 'Bearbeiten' });
+  const weg = el('button', { class: 'klein umrand', text: 'Verwerfen' });
+  const senden = async (methode, pfad, body, meldung) => {
+    for (const k of [ok, aendern, weg]) k.disabled = true;
+    try {
+      const r = await fetch(pfad, { method: methode, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status);
+      await ladeErfolge(); E.meldung = meldung; zeigeErfolge();
+    } catch (e) { for (const k of [ok, aendern, weg]) k.disabled = false; hinweis.hidden = false; hinweis.textContent = e.message; }
+  };
+  ok.onclick = () => senden('POST', '/api/erfolge', { ...v, vorschlagId: v.id }, v.wer + ' eingetragen.');
+  aendern.onclick = () => { E.bearbeiten = { ...v, id: undefined, neu: true, vorschlagId: v.id }; E.meldung = ''; zeigeErfolge(); };
+  weg.onclick = () => {
+    if (weg.dataset.sicher !== '1') { weg.dataset.sicher = '1'; weg.textContent = 'Wirklich verwerfen?'; return; }
+    senden('DELETE', '/api/erfolge/vorschlag/' + v.id, null, 'Vorschlag verworfen.');
+  };
+  return el('div', { class: 'erfolg' }, el('div', {}, el('div', { class: 'kopfz' }, el('span', { class: 'spieler', text: v.wer }), el('span', { class: 'schlagwort', text: v.art })),
+    el('div', { class: 'klasse', text: 'Saison ' + v.saison + ' · ' + v.wettbewerb + ' · ' + v.ergebnis }), hinweis, el('div', { class: 'werkzeug' }, ok, aendern, weg)));
+}
 async function zeigeErfolge() {
   const wurzel = document.getElementById('erfolge'); wurzel.replaceChildren();
   if (!E.daten) { wurzel.append(el('p', { class: 'meta', text: 'Lade Erfolge …' })); await ladeErfolge(); return zeigeErfolge(); }
@@ -889,6 +913,8 @@ async function zeigeErfolge() {
   if (alle.length) leiste.append(kop);
   wurzel.append(leiste);
   if (E.meldung) wurzel.append(el('p', { class: 'ok', text: E.meldung }));
+  if ((E.daten.vorschlaege || []).length) wurzel.append(el('section', { class: 'team', style: 'border:2px solid var(--blau)' }, el('h3', { text: 'Vorschläge aus den Tabellen' }),
+    el('p', { class: 'meta', text: 'Nur für Admins sichtbar. Erst nach dem Bestätigen sehen alle den Erfolg.' }), ...E.daten.vorschlaege.map(vorschlagKarte)));
   if (!alle.length) { wurzel.append(el('p', { class: 'meta', text: 'Noch keine Erfolge eingetragen.' })); return; }
   if (!gruppen.length) { wurzel.append(el('p', { class: 'meta', text: 'Keine Erfolge zu dieser Auswahl.' })); return; }
   for (const g of gruppen) {
@@ -933,7 +959,7 @@ function erfolgFormular(wurzel) {
       await ladeErfolge(); E.bearbeiten = null; E.meldung = meldung; if (body) { E.saison = ''; E.art = ''; } zeigeErfolge();
     } catch (e) { speichern.disabled = loeschen.disabled = false; hinweis.className = 'fehler'; hinweis.textContent = e.message; }
   };
-  speichern.onclick = () => ausfuehren(b.neu ? 'POST' : 'PUT', { saison: saison.value, datum: datum.value, art: art.value, wer: wer.value, wettbewerb: wettbewerb.value, ergebnis: ergebnis.value, notiz: notiz.value, turnierId: b.turnierId }, 'Gespeichert.');
+  speichern.onclick = () => ausfuehren(b.neu ? 'POST' : 'PUT', { saison: saison.value, datum: datum.value, art: art.value, wer: wer.value, wettbewerb: wettbewerb.value, ergebnis: ergebnis.value, notiz: notiz.value, turnierId: b.turnierId, vorschlagId: b.vorschlagId }, 'Gespeichert.');
   abbrechen.onclick = () => { E.bearbeiten = null; if (b.ausTurnier) tab('bilanzen'); else zeigeErfolge(); };
   loeschen.onclick = () => {
     if (loeschen.dataset.sicher !== '1') { loeschen.dataset.sicher = '1'; loeschen.textContent = 'Wirklich löschen?'; return; }
@@ -1082,6 +1108,7 @@ function videoFormular(wurzel) {
   PINSTAND = me.pinStand || null;
   TTRSTATUS = me.ttrStatus || null;
   zeigeTtrHinweis(me.role === 'admin');
+  zeigeVorschlagZahl(me.vorschlaege);
   try { if (MEINE.length && localStorage.getItem('meineMannschaft') === '1') S.team = '#M'; } catch {}
   if (me.role === 'admin') { const a = document.getElementById('aktualisieren'); a.hidden = false; a.onclick = aktualisieren; }
   document.getElementById('wer').textContent = me.email + (me.role === 'admin' ? ' · Admin' : '');

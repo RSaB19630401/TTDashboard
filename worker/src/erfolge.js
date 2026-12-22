@@ -3,6 +3,8 @@
 // Turnierplatzierungen tragen Mitglieder weiter unter „Turniere“ ein; Admins übernehmen Wichtiges von dort (turnierId).
 // Das Datum ist freiwillig, damit auch ältere Erfolge ohne genauen Tag erfasst werden können; die Saison ist Pflicht.
 
+import { mannschaftsName } from './spiele.js';
+
 export const ERFOLG_ARTEN = ['Meisterschaft', 'Herbstmeisterschaft', 'Aufstieg', 'Relegation', 'Pokal', 'Vereinsmeisterschaft', 'Rangliste', 'Turnier', 'Sonstiges'];
 // Bei diesen Arten sagt die Art allein nicht, wie es ausgegangen ist.
 export const ERGEBNIS_PFLICHT = ['Relegation', 'Pokal', 'Rangliste', 'Turnier', 'Sonstiges'];
@@ -64,6 +66,50 @@ export function erfolgeText(gruppen) {
   return gruppen.map((g) => ['Erfolge Saison ' + g.saison, ...g.eintraege.map((e) =>
     '- ' + e.art + ': ' + e.wer + [e.wettbewerb, e.ergebnis].filter(Boolean).map((t) => ', ' + t).join('')
     + (e.datum ? ' (' + datumLang(e.datum) + ')' : '') + (e.notiz ? '\n  ' + e.notiz : ''))].join('\n')).join('\n\n');
+}
+
+// Meisterschaften aus den click-TT-Tabellen (Ralf 2026-12-22: App schlägt vor, ein Admin bestätigt).
+// Eine Runde gilt erst als beendet, wenn alle Mannschaften der Gruppe gleich viele Begegnungen haben: n-1 nach der
+// Vorrunde, 2(n-1) am Saisonende. Vorher (z. B. offene Nachholspiele) gibt es keinen Vorschlag.
+// Rückgabe: { id, treffer } – treffer ist der Vorschlag oder null, wenn ein anderer Verein vorn liegt. null = Runde läuft noch.
+export function meisterAusTabelle(group, gruppe, spiele, saison) {
+  const tabelle = gruppe?.tabelle || [];
+  const runde = tabelle.length - 1;
+  if (runde < 1) return null;
+  const gespielt = tabelle[0].begegnungen;
+  if (tabelle.some((z) => z.begegnungen !== gespielt) || (gespielt !== runde && gespielt !== 2 * runde)) return null;
+  const teams = gruppe.teams || [];
+  // Gruppen ohne Rückrunde: nach n-1 Begegnungen ist schon die Meisterschaft entschieden.
+  const geplant = Math.max(0, ...teams.map((t) => spiele.filter((s) => s.group === group && (s.heim === t || s.gast === t)).length));
+  const art = gespielt === 2 * runde || geplant <= runde ? 'Meisterschaft' : 'Herbstmeisterschaft';
+  const id = saison.replace('/', '-') + '_' + group + '_' + (art === 'Meisterschaft' ? 'm' : 'h');
+  const erster = tabelle.find((z) => z.rang === 1);
+  if (!erster || !teams.includes(erster.mannschaft)) return { id, treffer: null };
+  const name = mannschaftsName(gruppe.liga, erster.mannschaft);
+  // Tag unseres letzten Spiels der Runde; der genaue Tag der Entscheidung steht nicht in der Tabelle.
+  const datum = spiele.filter((s) => s.group === group && s.ergebnis && (s.heim === erster.mannschaft || s.gast === erster.mannschaft)).map((s) => s.datum).sort().at(-1) || '';
+  return { id, treffer: {
+    id, saison, datum, art, wer: name === 'Erwachsene' ? 'Erwachsene I' : name, wettbewerb: gruppe.liga || '',
+    ergebnis: (erster.n === 0 ? 'ungeschlagen, ' : '') + erster.punkte + ' Punkte, ' + erster.spiele + ' Spiele', notiz: '',
+  } };
+}
+
+// Führt die gespeicherten Vorschläge fort (KV vorschlaege). Der Herbstmeister bleibt erhalten, wenn die Rückrunde läuft;
+// korrigiert click-TT eine beendete Runde, ändert oder entfällt der Vorschlag. Verworfene bleiben verworfen.
+export function vorschlaegeFortschreiben(bisher, gruppen, spiele, saison) {
+  const neu = { ...bisher };
+  for (const [group, g] of Object.entries(gruppen)) {
+    const m = meisterAusTabelle(group, g, spiele, saison);
+    if (!m || neu[m.id]?.verworfen) continue;
+    if (m.treffer) neu[m.id] = m.treffer; else delete neu[m.id];
+  }
+  return neu;
+}
+
+// Vorschläge, über die noch niemand entschieden hat (auch nicht durch einen gleichen Eintrag von Hand).
+export function offeneVorschlaege(vorschlaege, erfolge) {
+  return Object.values(vorschlaege || {}).filter((v) => !v.verworfen
+    && !erfolge.some((e) => e.vorschlagId === v.id || (e.saison === v.saison && e.art === v.art && e.wer.toLowerCase() === v.wer.toLowerCase())));
 }
 
 // Vorbelegung des Formulars aus einem Eintrag unter „Turniere“.
