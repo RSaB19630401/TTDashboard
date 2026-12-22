@@ -1,7 +1,7 @@
 // Mobile Oberfläche für Spielcodes und PINs. Daten kommen per /api/pins (nur eigene Mannschaften).
 import { LOGO } from './logo.js';
 import { TOLERANZ, lesePosition, kopie, verschiebe, spielstaerke, ohneWert, pruefe } from './meldung.js';
-import { mannschaftsName, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
+import { mannschaftsName, istPokal, ligaAnzeige, mannschaftsRang, namenMarkieren, einsatzMatrix } from './spiele.js';
 import { PLAETZE, turniereGruppieren, berichtText } from './turniere.js';
 import { KATEGORIEN, FAEHIGKEITEN, youtubeInfo, videosSortieren } from './videos.js';
 
@@ -17,6 +17,8 @@ ${spielstaerke.toString()}
 ${ohneWert.toString()}
 ${pruefe.toString()}
 ${mannschaftsName.toString()}
+${istPokal.toString()}
+${ligaAnzeige.toString()}
 ${mannschaftsRang.toString()}
 ${namenMarkieren.toString()}
 ${einsatzMatrix.toString()}
@@ -83,7 +85,7 @@ button.meine{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;bor
 .umschalter{display:flex;gap:0}.umschalter button{font:500 14px "Open Sans",system-ui,sans-serif;padding:6px 12px;border:2px solid var(--blau);background:#fff;color:var(--blau)}
 .umschalter button:first-child{border-radius:5px 0 0 5px}.umschalter button:last-child{border-radius:0 5px 5px 0}.umschalter button[aria-pressed=true]{background:var(--blau);color:#fff}
 .erg{float:right;font:600 20px Roboto,system-ui,sans-serif;color:var(--fg)}.erg.sieg{color:#2e7d32}.erg.nied{color:#c62828}
-.links{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:14px}.marke-v{font-size:12px;color:#b26a00}
+.links{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:14px}.marke-v{font-size:12px;color:#b26a00}.marke-p{font:600 12px "Open Sans",system-ui,sans-serif;padding:2px 8px;border-radius:10px;background:#f5d76e;color:#4a3b00;margin-right:6px}
 details.bericht{margin-top:8px}details.bericht summary{cursor:pointer;color:var(--blau);font-weight:600}
 .bericht table{font-size:13px;margin-top:6px}.bericht td small{color:var(--muted)}
 tr.wir td{font-weight:700;background:color-mix(in srgb,var(--blau) 8%,transparent)}
@@ -140,6 +142,7 @@ function zeige() {
     el.className = 'spiel' + (datum(s.datum) < heute ? ' vorbei' : '');
     const kopf = document.createElement('div'); kopf.className = 'meta';
     kopf.textContent = s.datum + ' ' + s.zeit + (s.halle ? ' · Halle ' + s.halle : '');
+    if (istPokal(s)) kopf.prepend(pokalMarke());
     const paar = document.createElement('div'); paar.textContent = s.heim + ' – ' + s.gast;
     const werte = document.createElement('div'); werte.className = 'werte';
     for (const [k, label] of [['code','Spielcode'],['pin','PIN']]) {
@@ -532,7 +535,7 @@ const lokalVon = (s) => S.daten.lokale[s.ortClub + ':' + (s.ortNr || '1')];
 const pad = (n) => String(n).padStart(2, '0');
 function gKal(s, l) {
   const [h, m] = s.zeit.split(':').map(Number); const d = s.datum.split('-').join('');
-  const q = new URLSearchParams({ action: 'TEMPLATE', text: s.heim + ' – ' + s.gast, dates: d + 'T' + pad(h) + pad(m) + '00/' + d + 'T' + pad(Math.min(h + 3, 23)) + pad(m) + '00', ctz: 'Europe/Berlin', details: s.liga || '' });
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: s.heim + ' – ' + s.gast, dates: d + 'T' + pad(h) + pad(m) + '00/' + d + 'T' + pad(Math.min(h + 3, 23)) + pad(m) + '00', ctz: 'Europe/Berlin', details: ligaAnzeige(s) });
   if (l) q.set('location', l.name + ', ' + l.adresse);
   return 'https://calendar.google.com/calendar/render?' + q;
 }
@@ -625,9 +628,11 @@ function zeigeSpiele() {
   for (const s of liste) wurzel.append(spielKarte(s));
   if (!liste.length) wurzel.append(el('p', { class: 'meta', text: S.ansicht === 'kommend' ? 'Keine anstehenden Spiele.' : 'Noch keine Ergebnisse.' }));
 }
+const pokalMarke = () => el('span', { class: 'marke-p', text: 'Pokal' });
 function spielKarte(s) {
   const karte = el('section', { class: 'spiel' });
-  const kopf = el('div', { class: 'meta', text: tagText(s.datum) + ', ' + s.zeit + ' Uhr · ' + (s.liga || '') });
+  const kopf = el('div', { class: 'meta', text: tagText(s.datum) + ', ' + s.zeit + ' Uhr · ' + (istPokal(s) ? teamLabel(teamVon(s)) : s.liga || '') });
+  if (istPokal(s)) kopf.prepend(pokalMarke());
   if (s.verlegt) kopf.append(el('span', { class: 'marke-v', text: ' · verlegt' + (s.ursprung ? ' (ursprünglich ' + s.ursprung + ')' : '') }));
   const paar = el('div', { text: s.heim + ' – ' + s.gast });
   if (s.ergebnis) {

@@ -200,3 +200,13 @@ test('Einsatzübersicht: Spalten nach Position, Ersatz rechts, Doppel getrennt',
   assert.equal(m.doppel.spalten.length, 1, 'gleiche Paarung in anderer Reihenfolge ist eine Spalte');
   assert.deepEqual(m.doppel.summe[0], { einsaetze: 2, s: 2, n: 0 });
 });
+
+test('Pokalspiele erkennen und lesbar benennen', async () => {
+  const { istPokal, ligaAnzeige } = await import('../src/spiele.js');
+  assert.ok(istPokal({ liga: 'Ju 15 Pok', championship: null }));
+  assert.ok(istPokal({ liga: '', championship: 'Pokal Bz. HD 26/27' }));
+  assert.ok(istPokal({ wettbewerb: 'Pokal' }));
+  assert.ok(!istPokal({ liga: 'Jungen 15 Verbandsliga', championship: 'VSK Bad. 26/27' }));
+  assert.equal(ligaAnzeige({ liga: 'Ju 15 Pok' }), 'Pokal Jugend 15');
+  assert.equal(ligaAnzeige({ liga: 'Erwachsene Kreisliga Staffel 2' }), 'Erwachsene Kreisliga Staffel 2');
+});
